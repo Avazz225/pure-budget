@@ -1,0 +1,99 @@
+default_platform(:android)
+
+ROOT = File.expand_path("..", __dir__)
+METADATA = File.join(ROOT, "fastlane", "metadata", "android")
+VERSION_CODE = File.read(File.join(ROOT, "pubspec.yaml"))[/^version:\s*\S+\+(\d+)/, 1].to_i
+VERSION_NAME = File.read(File.join(ROOT, "pubspec.yaml"))[/^version:\s*([^\s+]+)/, 1]
+STAGES = [0.1, 0.5, 1.0].freeze
+
+# Nothing goes to Google unless the lane was called with real:true and the
+# question was answered with yes.
+def dry_run?(options, what)
+  return true unless options[:real].to_s == "true"
+
+  UI.user_error!("Canceled") unless UI.confirm("Send to Google Play: #{what}?")
+  false
+end
+
+def check_metadata
+  sh("python3", File.join(ROOT, "tool", "store", "check_metadata.py"))
+end
+
+platform :android do
+  before_all do
+    key = ENV["PLAY_JSON_KEY"].to_s
+    UI.user_error!("Set PLAY_JSON_KEY to the path of the service account key") if key.empty?
+    UI.user_error!("PLAY_JSON_KEY: file not found") unless File.file?(key)
+    UI.user_error!("The key must not be inside the repository") if File.realpath(key).start_with?(File.realpath(ROOT) + "/")
+  end
+
+  desc "Download the live listing into releases/store_backup (never overwrites)"
+  lane :backup do
+    target = File.join(ROOT, "releases", "store_backup", Time.now.strftime("%Y-%m-%d_%H%M%S"))
+    download_from_play_store(metadata_path: target)
+    UI.success("Saved to #{target}")
+  end
+
+  desc "Before the first upload: versionCode of every track, fails when ours is not higher"
+  lane :versions do
+    %w[production beta alpha internal].each do |track|
+      codes = begin
+        google_play_track_version_codes(track: track)
+      rescue StandardError => e
+        UI.important("#{track}: #{e.message}")
+        next
+      end
+      UI.message("#{track}: #{codes.join(', ')}")
+      UI.user_error!("versionCode #{VERSION_CODE} is not higher than #{codes.max} in #{track}") if codes.any? { |c| c >= VERSION_CODE }
+    end
+  end
+
+  # During a staged release production holds two releases, then supply needs
+  # to know one of them: version:47
+  desc "Texts and images only. Check run unless real:true. images:false skips images"
+  lane :listing do |options|
+    check_metadata
+    backups = Dir[File.join(ROOT, "releases", "store_backup", "*")]
+    UI.user_error!("Run the backup lane first") if backups.empty?
+    images = options[:images].to_s != "false"
+    languages = Dir.children(METADATA).sort.join(", ")
+    upload_to_play_store(
+      metadata_path: METADATA, version_code: options[:version],
+      skip_upload_apk: true, skip_upload_aab: true, skip_upload_changelogs: true,
+      skip_upload_images: !images, skip_upload_screenshots: !images,
+      sync_image_upload: true,
+      validate_only: dry_run?(options, "store listing (#{languages}), images: #{images}")
+    )
+  end
+
+  desc "Bundle and release notes to the internal test. Check run unless real:true"
+  lane :internal do |options|
+    check_metadata
+    aab = File.join(ROOT, "releases", "android", "#{VERSION_NAME}+#{VERSION_CODE}", "app-release.aab")
+    UI.user_error!("Not found: #{aab}") unless File.file?(aab)
+    symbols = options[:symbols]
+    UI.user_error!("Not found: #{symbols}") if symbols && !File.file?(File.expand_path(symbols))
+    upload_to_play_store(
+      track: "internal", release_status: "completed",
+      aab: aab, mapping: symbols && File.expand_path(symbols),
+      metadata_path: METADATA,
+      skip_upload_apk: true, skip_upload_metadata: true, skip_upload_images: true, skip_upload_screenshots: true,
+      validate_only: dry_run?(options, "#{File.basename(aab)} #{VERSION_NAME}+#{VERSION_CODE} to the internal test")
+    )
+  end
+
+  desc "Staged production release, rollout:0.1, 0.5 or 1.0. Check run unless real:true"
+  lane :production do |options|
+    rollout = options[:rollout].to_f
+    UI.user_error!("rollout has to be one of #{STAGES.join(', ')}") unless STAGES.include?(rollout)
+    # the first stage promotes the tested bundle, later ones widen the release
+    target = rollout == STAGES.first ? { track: "internal", track_promote_to: "production" } : { track: "production" }
+    upload_to_play_store(
+      **target,
+      version_code: VERSION_CODE, rollout: rollout.to_s,
+      metadata_path: METADATA,
+      skip_upload_apk: true, skip_upload_aab: true, skip_upload_metadata: true, skip_upload_images: true, skip_upload_screenshots: true,
+      validate_only: dry_run?(options, "#{VERSION_NAME}+#{VERSION_CODE} to #{(rollout * 100).round} % of all users")
+    )
+  end
+end

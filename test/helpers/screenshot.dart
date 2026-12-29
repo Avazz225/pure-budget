@@ -25,7 +25,8 @@ bool _fontsLoaded = false;
 Future<void> loadFonts() async {
   if (_fontsLoaded) return;
   _fontsLoaded = true;
-  final dir = "${Platform.environment["FLUTTER_ROOT"]}/bin/cache/artifacts/material_fonts";
+  // PB_FONTS replaces Roboto for scripts it does not have
+  final dir = Platform.environment["PB_FONTS"] ?? "${Platform.environment["FLUTTER_ROOT"]}/bin/cache/artifacts/material_fonts";
   Future<ByteData> read(String name) async => ByteData.sublistView(await File("$dir/$name").readAsBytes());
   final text = FontLoader("Roboto");
   for (final weight in ["Regular", "Medium", "Bold"]) {

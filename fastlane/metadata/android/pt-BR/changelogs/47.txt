@@ -1,0 +1,11 @@
+O Pure Budget 5 chegou, com um visual totalmente novo.
+
+• Lançamento rápido com teclado numérico
+• Importação de extratos bancários em CSV
+• Busca e filtros para todos os lançamentos
+• A sobra do orçamento pode ir para o próximo período
+• Novos widgets
+• Pro: previsão e regras de categorias
+• Muitas correções e sincronização refeita
+
+Importante: se você sincroniza vários aparelhos, atualize todos para a versão 5.0.0.

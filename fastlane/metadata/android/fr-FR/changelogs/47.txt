@@ -1,0 +1,11 @@
+Pure Budget 5 est là, avec une interface entièrement nouvelle.
+
+• Saisie rapide avec pavé numérique
+• Import de relevés bancaires en CSV
+• Recherche et filtres pour toutes les opérations
+• Report du budget restant sur la période suivante
+• Nouveaux widgets
+• Pro : prévision et règles de catégories
+• Nombreux bugs corrigés, synchronisation repensée
+
+Important : si tu synchronises plusieurs appareils, mets-les tous à jour vers la version 5.0.0.

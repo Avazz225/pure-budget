@@ -1,0 +1,40 @@
+Pure Budget, harcama ve bütçe takibi uygulamandır. Bu ay daha ne kadar harcayabileceğini bir bakışta görürsün. Üyelik yok, banka hesabına erişim yok. Finansal verilerin cihazında saklanır.
+
+HARCAMALARI SANİYELER İÇİNDE GİR
+Tutarı yaz, kategoriyi seç, tamam. Yanlış mı girdin? Hemen geri al. Widget'larla harcamaları doğrudan ana ekrandan ekleyebilirsin.
+
+BÜTÇEN GÖZÜNÜN ÖNÜNDE
+• Her kategori için bütçe, istersen kalan tutar sonraki döneme aktarılır
+• Aya, geçmişe ve kategoriye göre istatistikler
+• Tüm işlemler için arama ve filtreler
+
+SABİT GİDERLERİ VE TAKSİTLERİ PLANLA
+Uygulama kira, sigorta, abonelik ve taksitleri otomatik olarak kaydeder. Böylece bütçenin ne kadarının şimdiden ayrıldığını bilirsin.
+
+BANKA EKSTRESİNİ İÇE AKTAR
+İşlemlerini internet bankacılığından CSV dosyası olarak indir ve içe aktar. Pure Budget sütunları ve yinelenen kayıtları tanır, her içe aktarma tamamen geri alınabilir. Dosya yalnızca senin cihazında okunur.
+
+BİRDEN FAZLA HESAP
+Vadesiz hesabını, ev hesabını ve kredi kartını ayrı tut, aralarında para aktar ve genel tabloyu kaybetme.
+
+FİNANSAL VERİLERİN SENİNDİR
+• Geliştiriciye ait sunucu yok, kayıt yok
+• Finansal verilerin ne geliştiriciye ne de reklamverenlere gider
+• Eşitleme yalnızca sen açarsan çalışır: şifreli olarak ve kendi depolama alanın üzerinden, örneğin Google Drive, OneDrive, NAS veya bir klasör
+• Örneğin parmak iziyle uygulama kilidi
+• Kaynak kodu GitHub'da herkes tarafından incelenebilir
+
+TELEFON, TABLET VE BİLGİSAYAR İÇİN
+Pure Budget; Android, iOS, macOS ve Windows'ta kullanılabilir. Eşitleme sayesinde ev bütçesini birlikte yönetirsiniz. Uygulama 14 dilde, eğlence olsun diye Klingonca ve Sindarin dillerinde de var.
+
+ÜCRETSİZ VEYA PRO
+Ücretsiz sürümde işlem sayısı sınırı yoktur. Reklam gösterir ve internet bağlantısı gerektirir. En fazla 5 kategori, 5 sabit gider ve 2 hesap içerir.
+
+Pro tek seferlik bir satın alımdır, abonelik değildir:
+• Reklamsız, internet olmadan kullanılabilir
+• Sınırsız kategori, sabit gider ve hesap
+• Tahmin: dönem sonunda büyük olasılıkla ne kadar kalacağı
+• Kategorileri otomatik atayan kendi kuralların
+• Kamerayla fiş tarama
+• PDF raporu
+• 6 yerine 24 döneme kadar görüntüleme ve analiz

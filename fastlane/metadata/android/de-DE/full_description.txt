@@ -1,0 +1,40 @@
+Pure Budget ist dein Haushaltsbuch, das dir auf einen Blick zeigt, wie viel du in diesem Monat noch ausgeben kannst. Ohne Benutzerkonto, ohne Zugriff auf dein Bankkonto. Deine Finanzdaten liegen auf deinem Gerät.
+
+AUSGABEN IN SEKUNDEN ERFASSEN
+Betrag eintippen, Kategorie wählen, fertig. Vertippt? Einfach rückgängig machen. Über die Widgets buchst du direkt vom Startbildschirm.
+
+BUDGET IM BLICK
+• Budget je Kategorie, auf Wunsch mit Übertrag in den nächsten Zeitraum
+• Statistiken nach Monat, Verlauf und Kategorie
+• Suche und Filter für alle Buchungen
+
+FIXKOSTEN UND RATEN PLANEN
+Miete, Versicherungen, Abos und Ratenzahlungen bucht die App automatisch. So siehst du, welcher Teil deines Budgets schon verplant ist.
+
+KONTOAUSZUG IMPORTIEREN
+Lade deine Umsätze im Onlinebanking als CSV-Datei herunter und importiere sie. Pure Budget erkennt Spalten und doppelte Buchungen. Jeder Import lässt sich komplett rückgängig machen. Die Datei wird nur auf deinem Gerät gelesen.
+
+MEHRERE KONTEN
+Führe Girokonto, Haushaltskonto und Kreditkarte getrennt, buche zwischen ihnen um und behalte trotzdem das Ganze im Blick.
+
+DEINE FINANZDATEN GEHÖREN DIR
+• Kein Server des Entwicklers, keine Registrierung
+• Deine Finanzdaten gehen weder an den Entwickler noch an Werbeanbieter
+• Synchronisierung nur, wenn du sie einschaltest: verschlüsselt und über deinen eigenen Speicher, zum Beispiel Google Drive, OneDrive, NAS oder einen Ordner
+• App-Sperre, zum Beispiel per Fingerabdruck
+• Der Quellcode ist auf GitHub öffentlich einsehbar
+
+FÜR HANDY, TABLET UND COMPUTER
+Pure Budget gibt es für Android, iOS, macOS und Windows. Mit der Synchronisierung führt ihr euer Haushaltsbuch gemeinsam. Die App ist in 14 Sprachen verfügbar, dazu als Spaß in Klingonisch und Sindarin.
+
+KOSTENLOS ODER PRO
+Die kostenlose Version hat kein Limit bei den Buchungen. Sie zeigt Werbung und braucht eine Internetverbindung. Enthalten sind bis zu 5 Kategorien, 5 Fixkosten und 2 Konten.
+
+Pro ist ein einmaliger Kauf, kein Abo:
+• Keine Werbung, nutzbar ohne Internet
+• Unbegrenzt Kategorien, Fixkosten und Konten
+• Vorschau: was am Ende des Zeitraums voraussichtlich übrig bleibt
+• Eigene Regeln, die Buchungen automatisch einer Kategorie zuordnen
+• Belege mit der Kamera scannen
+• PDF-Bericht
+• Bis zu 24 statt 6 Zeiträume ansehen und auswerten

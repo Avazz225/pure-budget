@@ -1,0 +1,41 @@
+{
+  "de": {
+    "currency": "€",
+    "factor": 1,
+    "tagline": "Haushaltsbuch und Budgetplaner",
+    "headlines": {
+      "1_overview": "Sieh, was noch übrig ist",
+      "2_quick_add": "Ausgaben in Sekunden erfassen",
+      "3_import": "Kontoauszug als CSV importieren",
+      "4_stats": "Verstehe, wohin dein Geld geht",
+      "5_planning": "Fixkosten planen, Vorschau mit Pro",
+      "6_bookings": "Jede Buchung schnell finden",
+      "7_accounts": "Konten führen und umbuchen",
+      "8_dark": "Auch im dunklen Modus"
+    },
+    "names": {},
+    "csv": "Buchungstag;Beguenstigter/Zahlungspflichtiger;Verwendungszweck;Betrag;Waehrung\n11.12.2026;Wochenmarkt am Platz;Kartenzahlung;-12,50;EUR\n10.12.2026;Kino am Markt;Kartenzahlung;-24,00;EUR\n10.12.2026;Baumarkt;Kartenzahlung;-80,00;EUR\n09.12.2026;Buchladen;Kartenzahlung;-15,00;EUR\n01.12.2026;Arbeitgeber;Gehalt;2.400,00;EUR\n"
+  },
+  "en": {
+    "currency": "$",
+    "factor": 1,
+    "tagline": "Budget planner & expense tracker",
+    "headlines": {
+      "1_overview": "See what you have left",
+      "2_quick_add": "Add expenses in seconds",
+      "3_import": "Import bank statements as CSV",
+      "4_stats": "Understand where your money goes",
+      "5_planning": "Plan fixed costs, forecast with Pro",
+      "6_bookings": "Find any booking fast",
+      "7_accounts": "Manage accounts and transfers",
+      "8_dark": "Dark mode included"
+    },
+    "names": {
+      "Girokonto": "Checking", "Haushaltskonto": "Household", "Haushaltsgeld": "Household money",
+      "Lebensmittel": "Groceries", "Freizeit": "Leisure", "Mobilität": "Transportation", "Abos": "Subscriptions", "Wohnen": "Housing",
+      "Miete": "Rent", "Versicherungen": "Insurance", "Strom": "Electricity", "Internet": "Internet",
+      "Wocheneinkauf": "Weekly groceries", "Wochenmarkt": "Farmers market", "Bäcker": "Bakery", "Kino": "Movies", "Tanken": "Gas"
+    },
+    "csv": "Date,Payee,Description,Amount\n12/11/2026,Farmers Market,Card payment,-12.50\n12/10/2026,City Cinema,Card payment,-24.00\n12/10/2026,Hardware Store,Card payment,-80.00\n12/09/2026,Book Store,Card payment,-15.00\n12/01/2026,Employer,Salary,2400.00\n"
+  }
+}

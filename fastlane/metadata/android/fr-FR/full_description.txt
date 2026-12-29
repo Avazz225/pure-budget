@@ -1,0 +1,40 @@
+Pure Budget t'aide à gérer ton budget et à suivre tes dépenses. Tu vois en un coup d'œil ce que tu peux encore dépenser ce mois-ci. Sans inscription et sans accès à ton compte bancaire. Tes données financières sont enregistrées sur ton appareil.
+
+NOTE TES DÉPENSES EN QUELQUES SECONDES
+Saisis le montant, choisis une catégorie, c'est fait. Une erreur ? Annule-la aussitôt. Avec les widgets, tu notes tes dépenses depuis l'écran d'accueil.
+
+TON BUDGET BIEN EN VUE
+• Un budget par catégorie, avec report possible sur la période suivante
+• Statistiques par mois, par historique et par catégorie
+• Recherche et filtres pour toutes les opérations
+
+PLANIFIE CHARGES FIXES ET ÉCHÉANCES
+L'app enregistre automatiquement loyer, assurances, abonnements et paiements échelonnés. Tu sais ainsi quelle part de ton budget est déjà engagée.
+
+IMPORTE TES RELEVÉS BANCAIRES
+Télécharge tes opérations au format CSV depuis ta banque en ligne, puis importe-les. Pure Budget reconnaît les colonnes et les doublons, et chaque import peut être annulé en entier. Le fichier est lu uniquement sur ton appareil.
+
+PLUSIEURS COMPTES
+Sépare compte courant, compte du foyer et carte de crédit, fais des virements entre eux et garde une vue d'ensemble.
+
+TES DONNÉES FINANCIÈRES T'APPARTIENNENT
+• Pas de serveur du développeur, pas d'inscription
+• Tes données financières ne vont ni au développeur ni aux annonceurs
+• Synchronisation seulement si tu l'actives : chiffrée et via ton propre stockage, par exemple Google Drive, OneDrive, un NAS ou un dossier
+• Verrouillage de l'app, par exemple par empreinte digitale
+• Le code source est consultable publiquement sur GitHub
+
+SUR TÉLÉPHONE, TABLETTE ET ORDINATEUR
+Pure Budget existe pour Android, iOS, macOS et Windows. Avec la synchronisation, vous gérez ensemble le budget du foyer. L'app est disponible en 14 langues, et pour le plaisir en klingon et en sindarin.
+
+GRATUIT OU PRO
+La version gratuite ne limite pas le nombre d'opérations. Elle affiche des publicités et nécessite une connexion internet. Elle comprend jusqu'à 5 catégories, 5 charges fixes et 2 comptes.
+
+Pro est un achat unique, sans abonnement :
+• Sans publicité, utilisable sans internet
+• Catégories, charges fixes et comptes illimités
+• Prévision : ce qu'il te restera probablement à la fin de la période
+• Tes propres règles pour attribuer les catégories automatiquement
+• Scan des reçus avec l'appareil photo
+• Rapport PDF
+• Jusqu'à 24 périodes à consulter et analyser au lieu de 6

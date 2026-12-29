@@ -1,0 +1,40 @@
+Pure Budget è l'app per gestire le spese e il bilancio familiare. Vedi subito quanto puoi ancora spendere questo mese. Senza registrazione e senza accesso al tuo conto bancario. I tuoi dati finanziari sono salvati sul tuo dispositivo.
+
+REGISTRA LE SPESE IN POCHI SECONDI
+Inserisci l'importo, scegli la categoria, fatto. Hai sbagliato? Annulla con un tocco. Con i widget registri le spese dalla schermata Home.
+
+IL TUO BUDGET SOTT'OCCHIO
+• Un budget per ogni categoria, con riporto facoltativo al periodo successivo
+• Statistiche per mese, andamento e categoria
+• Ricerca e filtri per tutti i movimenti
+
+PIANIFICA SPESE FISSE E RATE
+L'app registra in automatico affitto, assicurazioni, abbonamenti e pagamenti a rate. Così sai quale parte del budget è già impegnata.
+
+IMPORTA GLI ESTRATTI CONTO
+Scarica i movimenti in formato CSV dal tuo home banking e importali. Pure Budget riconosce colonne e duplicati e puoi annullare per intero ogni importazione. Il file viene letto solo sul tuo dispositivo.
+
+PIÙ CONTI
+Tieni separati conto corrente, conto di casa e carta di credito, trasferisci denaro tra loro e mantieni la visione d'insieme.
+
+I TUOI DATI FINANZIARI SONO TUOI
+• Nessun server dello sviluppatore, nessuna registrazione
+• I tuoi dati finanziari non arrivano né allo sviluppatore né agli inserzionisti
+• Sincronizzazione solo se la attivi: crittografata e tramite il tuo spazio di archiviazione, per esempio Google Drive, OneDrive, un NAS o una cartella
+• Blocco dell'app, per esempio con impronta digitale
+• Il codice sorgente è consultabile pubblicamente su GitHub
+
+PER TELEFONO, TABLET E COMPUTER
+Pure Budget è disponibile per Android, iOS, macOS e Windows. Con la sincronizzazione gestite insieme il bilancio di casa. L'app è disponibile in 14 lingue e, per divertimento, anche in klingon e sindarin.
+
+GRATIS O PRO
+La versione gratuita non ha limiti al numero di movimenti. Mostra annunci e richiede una connessione a internet. Include fino a 5 categorie, 5 spese fisse e 2 conti.
+
+Pro è un acquisto unico, non un abbonamento:
+• Niente annunci, utilizzabile senza internet
+• Categorie, spese fisse e conti illimitati
+• Previsione: quanto ti resterà probabilmente alla fine del periodo
+• Regole personali che assegnano le categorie in automatico
+• Scansione delle ricevute con la fotocamera
+• Report in PDF
+• Fino a 24 periodi da consultare e analizzare invece di 6

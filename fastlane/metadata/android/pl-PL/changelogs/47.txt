@@ -1,0 +1,11 @@
+Pure Budget 5 już jest, z zupełnie nowym wyglądem.
+
+• Szybkie dodawanie z klawiaturą numeryczną
+• Import wyciągów bankowych w formacie CSV
+• Wyszukiwanie i filtry dla wszystkich wpisów
+• Przenoszenie reszty budżetu na kolejny okres
+• Nowe widżety
+• Pro: prognoza i reguły kategorii
+• Wiele poprawek i nowa synchronizacja
+
+Ważne: jeśli synchronizujesz kilka urządzeń, zaktualizuj wszystkie do wersji 5.0.0.

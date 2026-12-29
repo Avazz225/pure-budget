@@ -1,0 +1,40 @@
+O Pure Budget é a tua app de orçamento familiar e controlo de despesas. Vês de imediato quanto ainda podes gastar este mês. Sem registo e sem acesso à tua conta bancária. Os teus dados financeiros ficam guardados no teu dispositivo.
+
+REGISTA DESPESAS EM SEGUNDOS
+Escreve o valor, escolhe a categoria e está feito. Enganaste-te? Basta anular. Com os widgets, registas despesas a partir do ecrã principal.
+
+O TEU ORÇAMENTO À VISTA
+• Orçamento por categoria, com transporte opcional para o período seguinte
+• Estatísticas por mês, histórico e categoria
+• Pesquisa e filtros para todos os movimentos
+
+PLANEIA CUSTOS FIXOS E PRESTAÇÕES
+A app regista automaticamente renda, seguros, subscrições e prestações. Assim sabes que parte do orçamento já está comprometida.
+
+IMPORTA EXTRATOS BANCÁRIOS
+Descarrega os movimentos em CSV a partir do teu homebanking e importa-os. O Pure Budget reconhece colunas e duplicados, e podes anular cada importação por completo. O ficheiro é lido apenas no teu dispositivo.
+
+VÁRIAS CONTAS
+Mantém separadas a conta à ordem, a conta da casa e o cartão de crédito, transfere dinheiro entre elas e não percas a visão geral.
+
+OS TEUS DADOS FINANCEIROS SÃO TEUS
+• Sem servidor do programador e sem registo
+• Os teus dados financeiros não chegam ao programador nem aos anunciantes
+• Sincronização só se a ativares: encriptada e através do teu próprio armazenamento, por exemplo Google Drive, OneDrive, um NAS ou uma pasta
+• Bloqueio da app, por exemplo com impressão digital
+• O código-fonte pode ser consultado publicamente no GitHub
+
+PARA TELEMÓVEL, TABLET E COMPUTADOR
+O Pure Budget está disponível para Android, iOS, macOS e Windows. Com a sincronização, gerem juntos o orçamento da casa. A app existe em 14 línguas e, por diversão, também em klingon e sindarin.
+
+GRÁTIS OU PRO
+A versão gratuita não limita o número de movimentos. Mostra anúncios e precisa de ligação à internet. Inclui até 5 categorias, 5 custos fixos e 2 contas.
+
+O Pro é uma compra única, não uma subscrição:
+• Sem anúncios, utilizável sem internet
+• Categorias, custos fixos e contas ilimitados
+• Previsão: quanto deverá sobrar no fim do período
+• Regras próprias que atribuem categorias automaticamente
+• Digitalização de recibos com a câmara
+• Relatório em PDF
+• Até 24 períodos para ver e analisar em vez de 6

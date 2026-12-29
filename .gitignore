@@ -70,3 +70,10 @@ _template
 
 CLAUDE.md
 .claude
+# Store: generated images, reports and local credentials
+/fastlane/metadata/android/*/images/
+/fastlane/report.xml
+/fastlane/README.md
+/fastlane/.env*
+/vendor/bundle/
+/.bundle/

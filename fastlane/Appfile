@@ -1,0 +1,3 @@
+package_name("com.jne_solutions.jne_household_app")
+# The key of the service account stays outside of this public repository.
+json_key_file(ENV["PLAY_JSON_KEY"]) if ENV["PLAY_JSON_KEY"]

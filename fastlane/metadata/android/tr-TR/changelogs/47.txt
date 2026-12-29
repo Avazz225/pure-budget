@@ -1,0 +1,11 @@
+Pure Budget 5, tamamen yeni tasarımıyla geldi.
+
+• Sayı tuş takımıyla hızlı giriş
+• Banka ekstresini CSV olarak içe aktarma
+• Tüm işlemler için arama ve filtreler
+• Kalan bütçeyi sonraki döneme aktarma
+• Yeni widget'lar
+• Pro: tahmin ve kategori kuralları
+• Birçok hata düzeltmesi ve yenilenen eşitleme
+
+Önemli: Birden fazla cihazı eşitliyorsan lütfen hepsini 5.0.0 sürümüne güncelle.

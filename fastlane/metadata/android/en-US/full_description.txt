@@ -1,0 +1,40 @@
+Pure Budget is a budget planner and expense tracker that shows you at a glance how much you can still spend this month. No sign-up, no access to your bank account. Your financial data is stored on your device.
+
+ADD EXPENSES IN SECONDS
+Enter the amount, pick a category, done. Made a typo? Just undo it. With the widgets you can add expenses right from your home screen.
+
+KEEP YOUR BUDGET IN VIEW
+• A budget for each category, with optional rollover into the next period
+• Statistics by month, history, and category
+• Search and filters for all bookings
+
+PLAN BILLS AND INSTALLMENTS
+Rent, insurance, subscriptions, and installments are booked automatically, so you can see how much of your budget is already spoken for.
+
+IMPORT BANK STATEMENTS
+Download your transactions as a CSV file from your online banking and import them. Pure Budget recognizes columns and duplicates, and you can undo any import as a whole. The file is only read on your device.
+
+MULTIPLE ACCOUNTS
+Keep checking, household, and credit card accounts separate, transfer money between them, and still see the full picture.
+
+YOUR FINANCIAL DATA IS YOURS
+• No developer server, no registration
+• Your financial data goes neither to the developer nor to advertisers
+• Sync only if you turn it on: encrypted and through your own storage, such as Google Drive, OneDrive, a NAS, or a folder
+• App lock, for example with your fingerprint
+• The source code is publicly viewable on GitHub
+
+FOR PHONE, TABLET, AND COMPUTER
+Pure Budget is available for Android, iOS, macOS, and Windows. With sync, your household can budget together. The app comes in 14 languages, plus Klingon and Sindarin just for fun.
+
+FREE OR PRO
+The free version has no limit on bookings. It shows ads and needs an internet connection. It includes up to 5 categories, 5 fixed costs, and 2 accounts.
+
+Pro is a one-time purchase, not a subscription:
+• No ads, works without internet
+• Unlimited categories, fixed costs, and accounts
+• Forecast: what you can expect to have left at the end of the period
+• Your own rules that assign bookings to categories automatically
+• Scan receipts with your camera
+• PDF report
+• View and analyze up to 24 periods instead of 6
