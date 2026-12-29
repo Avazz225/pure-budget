@@ -5,12 +5,13 @@ import 'package:home_widget/home_widget.dart'; // Mobile Widgets
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/keys.dart';
 import 'package:jne_household_app/logger.dart';
-import 'package:jne_household_app/models/category_budget.dart';
+import 'package:jne_household_app/models/budget_state.dart';
 import 'package:tray_manager/tray_manager.dart'; // Desktop Tray
 
 class QuickActionsService with TrayListener {
   static final QuickActionsService _instance = QuickActionsService._internal();
-  late List<CategoryBudget> _categories;
+  late BudgetState _state;
+  String? _menu;
   final _logger = Logger();
   factory QuickActionsService() => _instance;
   QuickActionsService._internal();
@@ -22,18 +23,14 @@ class QuickActionsService with TrayListener {
     _logger.debug("Initialized IOS App Group ID", tag: "quickActions");
   }
 
-  Future<void> init({
-    required void Function(String action) onActionSelected,
-    required List<CategoryBudget> categories,
-    required bool sharedDbRegistered
-  }) async {
+  Future<void> init(BudgetState state, {required void Function(String action) onActionSelected}) async {
     _onActionSelected = onActionSelected;
-    _categories = categories;
+    _state = state;
 
     if (Platform.isAndroid || Platform.isIOS) {
       await _initMobile();
     } else if (Platform.isWindows || Platform.isMacOS) {
-      await _initDesktop(sharedDbRegistered);
+      await _initDesktop();
     } else {
       _logger.debug("QuickActions not supported on this platform.",  tag: "quickActions");
     }
@@ -51,6 +48,7 @@ class QuickActionsService with TrayListener {
   }
 
   // triggered on widget action
+  @pragma('vm:entry-point')
   static Future<void> _backgroundCallback(Uri? uri) async {
     if (uri != null) {
       final action = uri.host; // e.g. myapp://new_expense
@@ -58,7 +56,7 @@ class QuickActionsService with TrayListener {
     }
   }
 
-  Future<void> _initDesktop(bool sharedDbRegistered) async {
+  Future<void> _initDesktop() async {
     trayManager.addListener(this);
 
     await trayManager.setIcon(
@@ -67,23 +65,24 @@ class QuickActionsService with TrayListener {
 
     await trayManager.setToolTip("Pure Budget");
 
-    final menu = [
+    await _updateMenu();
+    _state.addListener(_updateMenu);
+    _logger.debug("Desktop tray initialized.",  tag: "quickActions");
+  }
+
+  /// Everything in the tray menu that can change while the app runs.
+  @visibleForTesting
+  static List<MenuItem> buildMenu(BudgetState state) => [
       MenuItem.submenu(
         key: 'new_expense', 
         label: I18n.translate('new'),
         submenu: Menu(
-          items: _categories.map(
-            (c) => MenuItem(
-              key: "new?${c.categoryId}",
-              label: c.categoryId == -1
-                  ? I18n.translate("unassigned")
-                  : c.category,
-            ),
-          )
-          .toList()
+          items: [
+            for (final c in state.bookableCategories) MenuItem(key: "new?${c.categoryId}", label: c.displayName),
+          ],
         )
       ),
-      if (sharedDbRegistered)
+      if (state.settings.sharedDbUrl != "none")
       MenuItem(key: 'sync', label: I18n.translate("synchronize")),
       MenuItem(key: 'open_budget', label: I18n.translate("open")),
       MenuItem.separator(),
@@ -93,11 +92,19 @@ class QuickActionsService with TrayListener {
         MenuItem.separator(),
         MenuItem(key: 'direct?categoryId=-1&amount=10.0&description=Test expense from fast actions', label: "Test Direct Insert"),
       ]
-    ];
+  ];
 
-    await trayManager.setContextMenu(Menu(items: menu));
-    _logger.debug("Desktop tray initialized.",  tag: "quickActions");
+  Future<void> _updateMenu() async {
+    final items = buildMenu(_state);
+    // the state changes far more often than the menu
+    final signature = _signature(items);
+    if (signature == _menu) return;
+    _menu = signature;
+    await trayManager.setContextMenu(Menu(items: items));
   }
+
+  static String _signature(List<MenuItem> items) =>
+    items.map((item) => "${item.key}=${item.label}[${_signature(item.submenu?.items ?? [])}]").join(";");
 
   @override
   void onTrayIconMouseDown() {

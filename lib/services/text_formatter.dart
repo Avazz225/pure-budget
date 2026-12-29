@@ -15,6 +15,9 @@ void applyDecimalFormatting(String value, TextEditingController controller, void
   });
 }
 
+/// Reads an amount typed with a decimal comma or point, null if it is none.
+double? parseAmount(String? text) => double.tryParse((text ?? '').replaceAll(',', '.'));
+
 // Shows a localised SnackBar on any BuildContext.
 extension ContextSnackBar on BuildContext {
   void showSnackBar(String messageKey, {Map<String, String>? placeholders}) {

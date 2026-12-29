@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
-import 'package:flutter_native_timezone_latest/flutter_native_timezone_latest.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:jne_household_app/database_helper.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/keys.dart';
@@ -26,8 +26,8 @@ class NotificationService {
     if (!Platform.isWindows) {
       try {
         tzdata.initializeTimeZones();
-        final timeZoneName = await FlutterNativeTimezoneLatest.getLocalTimezone();
-        tz.setLocalLocation(tz.getLocation(timeZoneName));
+        final timeZone = await FlutterTimezone.getLocalTimezone();
+        tz.setLocalLocation(tz.getLocation(timeZone.identifier));
       } catch (e) {
         _logger.warning("Could not initialize timezone: $e", tag: "notification");
       }
@@ -50,7 +50,7 @@ class NotificationService {
       linux: linuxInit,
     );
 
-    await _plugin.initialize(initSettings);
+    await _plugin.initialize(settings: initSettings);
     _initialized = true;
 
     final settings = await loadReminder();
@@ -79,7 +79,7 @@ class NotificationService {
 
   Future<void> showTestNotification() async {
     _logger.debug("Showing test notification", tag: "notification");
-    _plugin.show(0, "test", "testBody", _buildDetails());
+    _plugin.show(id: 0, title: "test", body: "testBody", notificationDetails: _buildDetails());
   }
 
   Future<void> listScheduledNotification() async {
@@ -94,6 +94,7 @@ class NotificationService {
   Future<void> scheduleReminder(ReminderSettings settings) async {
     await init();
     await cancelAllReminders();
+    await DatabaseHelper().saveReminder(settings);
 
     if (!settings.enabled) return;
 
@@ -111,11 +112,11 @@ class NotificationService {
 
       try {
         await _plugin.zonedSchedule(
-        id,
-        title,
-        body,
-        scheduled,
-        _buildDetails(),
+        id: id,
+        title: title,
+        body: body,
+        scheduledDate: scheduled,
+        notificationDetails: _buildDetails(),
         androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
         matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
       );
@@ -123,11 +124,11 @@ class NotificationService {
         _logger.warning("Error scheduling notification: $e", tag: "notification");
         try {
           await _plugin.zonedSchedule(
-            id,
-            title,
-            body,
-            scheduled,
-            _buildDetails(),
+            id: id,
+            title: title,
+            body: body,
+            scheduledDate: scheduled,
+            notificationDetails: _buildDetails(),
             androidScheduleMode: AndroidScheduleMode.inexact,
             matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
           );
@@ -138,9 +139,6 @@ class NotificationService {
     }
 
     _logger.debug("Set new reminders", tag: "notification");
-    final genSettings = await DatabaseHelper().getSettings();
-    genSettings.reminder = settings.toString();
-    await genSettings.save();
   }
 
   Future<ReminderSettings?> loadReminder() async {
@@ -164,17 +162,13 @@ class NotificationService {
     final now = tz.TZDateTime.now(tz.local);
     final targetWeekday = weekday.index + 1;
 
-    tz.TZDateTime scheduled = tz.TZDateTime(
-      tz.local,
-      now.year,
-      now.month,
-      now.day,
-      time.hour,
-      time.minute,
-    );
+    // counting days keeps the time of day across daylight saving changes
+    tz.TZDateTime inDays(int days) => tz.TZDateTime(tz.local, now.year, now.month, now.day + days, time.hour, time.minute);
 
+    int days = 0;
+    tz.TZDateTime scheduled = inDays(days);
     while (scheduled.weekday != targetWeekday || scheduled.isBefore(now)) {
-      scheduled = scheduled.add(const Duration(days: 1));
+      scheduled = inDays(++days);
     }
 
     return scheduled;

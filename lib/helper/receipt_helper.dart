@@ -1,5 +1,5 @@
 final amountRegex = RegExp(
-  r'(\d+[.,]\d{1,2})\s?(EUR|€|USD|\$|GBP|£|BRL|R\$|PLN|zł|RUB|₽|TRY|₺|JPY|¥|CNY|元|KRW|₩)',
+  r'(\d{1,3}(?:\.\d{3})+,\d{1,2}|\d{1,3}(?:,\d{3})+\.\d{1,2}|\d+[.,]\d{1,2})\s?(EUR|€|USD|\$|GBP|£|BRL|R\$|PLN|zł|RUB|₽|TRY|₺|JPY|¥|CNY|元|KRW|₩)',
   caseSensitive: false,
 );
 final merchantRegex = RegExp(
@@ -20,6 +20,15 @@ const Map<String, double> defaultConversionRates = {
   'KRW': 0.00076 // south korean won
 };
 
+/// Reads an amount such as 12,50 or 12.50, also with thousands separators
+/// (1.234,56 or 1,234.56). The last separator is the decimal one.
+double parseReceiptAmount(String text) {
+  final decimal = text.lastIndexOf(RegExp('[.,]'));
+  if (decimal == -1) return double.tryParse(text) ?? 0.0;
+  final whole = text.substring(0, decimal).replaceAll(RegExp('[.,]'), '');
+  return double.tryParse('$whole.${text.substring(decimal + 1)}') ?? 0.0;
+}
+
 // Helperfunction: Curency symbol to ISO
 String normalizeCurrency(String symbolOrCode) {
   switch (symbolOrCode.toUpperCase()) {
@@ -29,7 +38,7 @@ String normalizeCurrency(String symbolOrCode) {
       return 'USD';
     case 'R\$':
       return 'BRL';
-    case 'zł':
+    case 'ZŁ':
       return 'PLN';
     case '₽':
       return 'RUB';

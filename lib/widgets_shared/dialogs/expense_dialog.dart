@@ -1,272 +1,227 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:jne_household_app/database_helper.dart';
-import 'package:jne_household_app/models/expense.dart';
-import 'package:jne_household_app/services/format_date.dart';
-import 'package:jne_household_app/services/text_formatter.dart';
+import 'package:jne_household_app/design/theme.dart';
+import 'package:jne_household_app/design/widgets.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/models/bankaccount.dart';
 import 'package:jne_household_app/models/budget_state.dart';
+import 'package:jne_household_app/models/category_budget.dart';
+import 'package:jne_household_app/models/expense.dart';
+import 'package:jne_household_app/pages/quick_add.dart';
+import 'package:jne_household_app/services/text_formatter.dart';
+import 'package:jne_household_app/widgets_shared/decimal_amount_field.dart';
 import 'package:jne_household_app/widgets_shared/dialogs/adaptive_alert_dialog.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
-
+/// Edits [expense]. Without one it opens the quick entry sheet.
+///
+/// The result says whether the caller should open the receipt scanner. The entry
+/// sheet has its own button for it, so this is always false.
 Future<bool> showExpenseDialog({
-    required BuildContext context,
-    String? category,
-    int? categoryId,
-    Expense? expense,
-    required String accountId, 
-    required List<BankAccount> bankAccounts,
-    required int bankAccoutCount,
-    String? defaultVal,
-    bool allowCamera = false,
-    int? overrideBankAccount,
-  }) async {
-    final bool isEditing = expense != null;
-    
-    if (!isEditing) {
-      expense = Expense({
-        "accountId": accountId,
-        "categoryId": categoryId,
-        "description": '',
-        "date": formatForSqlite(DateTime.now()),
-        "amount": '',
-        "auto": 0,
-        "autoId": -1
-      });
-    }
-
-    final TextEditingController amountController = TextEditingController(
-      text: isEditing
-          ? (I18n.comma()
-              ? expense.amount.toString().replaceAll(".", ",")
-              : expense.amount.toString())
-          : 
-          (defaultVal != null) ?
-          (I18n.comma()
-              ? defaultVal.replaceAll(".", ",")
-              : defaultVal.toString())
-          : '',
-    );
-
-    final TextEditingController descriptionController = TextEditingController(
-      text: isEditing ? expense.description.toString() : '',
-    );
-
-    final FocusNode descriptionFocusNode = FocusNode();
-    final FocusNode amountFocusNode = FocusNode();
-
-    final String filter = context.read<BudgetState>().settings.filterBudget;
-
-    bool openCamera = false;
-
-    DateTime selectedDate = expense.date;
-
-    String selectedIndex = (accountId != "*") ? accountId : bankAccounts.first.id.toString();
-
-    List<BankAccount> filteredAccounts = [];
-    if (accountId != "*" || filter != "*") {
-      if (bankAccounts.where((acc) => acc.id.toString() == accountId).first.isCreditCard) {
-        int mainId = bankAccounts.where((acc) => acc.id.toString() == accountId).first.refillsFrom;
-        filteredAccounts = bankAccounts.where((acc) => (acc.isCreditCard) ? (acc.refillsFrom == mainId) : (acc.id == mainId)).toList();
-      } else {
-        filteredAccounts = bankAccounts.where((acc) => (acc.isCreditCard) ? (acc.refillsFrom.toString() == accountId) : (acc.id.toString() == accountId)).toList();
-      }
-    } else {
-      filteredAccounts = bankAccounts;
-    }
-
-    if (!isEditing && (overrideBankAccount != null && bankAccounts.where((acc) => acc.id == overrideBankAccount).isNotEmpty)) {
-      selectedIndex = overrideBankAccount.toString();
-    }
-
-    await showDialog(
-      context: context,
-      builder: (context) {
-        final name = (category != null && category != "__undefined_category_name__")
-            ? category
-            : I18n.translate("unassigned");
-
-        return StatefulBuilder(
-          builder: (context, setState) {
-            return AdaptiveAlertDialog(
-              title: Text(
-                isEditing
-                    ? I18n.translate("editExpense")
-                    : I18n.translate("addExpense", placeholders: {"category": name}),
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: amountController,
-                      focusNode: amountFocusNode,
-                      textInputAction: TextInputAction.next,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(labelText: I18n.translate("moneyAmount")),
-                      autofocus: true,
-                      inputFormatters: [
-                        DecimalTextInputFormatter(decimalRange: 2),
-                      ],
-                      onChanged: (value) {
-                        setState(() {
-                          String helper = value;
-                          if (helper.startsWith(".")) {
-                            helper = helper.replaceFirst(".", "-");
-                          }
-                          if (I18n.comma()) {
-                            helper = helper.replaceAll('.', ",");
-                          }
-
-                          amountController.text = helper;
-
-                          amountController.selection = TextSelection.fromPosition(
-                            TextPosition(offset: amountController.text.length),
-                          );
-                        });
-                      },
-                    ),
-                    TextField(
-                      controller: descriptionController,
-                      focusNode: descriptionFocusNode,
-                      textInputAction: TextInputAction.done,
-                      keyboardType: TextInputType.text,
-                      decoration: InputDecoration(labelText: I18n.translate("description")),
-                    ),
-                    const SizedBox(height: 10),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text("${I18n.translate("date")}: ${formatDate(selectedDate.toIso8601String(), context)}"),
-                        IconButton(
-                          icon: const Icon(Icons.calendar_today_rounded),
-                          onPressed: () async {
-                            DateTime? pickedDate = await showDatePicker(
-                              context: context,
-                              initialDate: selectedDate,
-                              firstDate: DateTime(2000),
-                              lastDate: DateTime(2100),
-                              cancelText: I18n.translate('cancel'),
-                              helpText: I18n.translate("selectDate"),
-                              confirmText: I18n.translate("ok"),
-                              locale: Locale(I18n.getLocaleString())
-                            );
-                            if (pickedDate != null && pickedDate != selectedDate) {
-                              setState(() {
-                                selectedDate = pickedDate;
-                              });
-                            }
-                          },
-                        ),
-                      ],
-                    ),
-                    if (filteredAccounts.length > 1)
-                    ...[
-                      const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(I18n.translate("filterBankAccount")),
-                          DropdownButton<String>(
-                            value: selectedIndex,
-                            items: bankAccounts.map((entry) {
-                              int index = entry.id!;
-                              String displayText = entry.name;
-                              return DropdownMenuItem<String>(
-                                value: index.toString(),
-                                child: Text(displayText),
-                              );
-                            }).toList(),
-                            onChanged: (String? filter) async {
-                              setState(() => selectedIndex = filter!);
-                            },
-                          )
-                        ],
-                      ),
-                    ]
-                  ],
-                )
-              ),
-              actions: [
-                if ((allowCamera) && (Platform.isAndroid || Platform.isIOS))
-                IconButton(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    setState(() {
-                      openCamera=true;
-                    });
-                  },
-                  icon: const Icon(Icons.camera_alt_rounded)
-                ),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: Text(I18n.translate("cancel")),
-                ),
-                if (isEditing)
-                TextButton(
-                  style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
-                  onPressed: () async {
-                    final confirmed = await showDialog<bool>(
-                      context: context,
-                      builder: (ctx) => AdaptiveAlertDialog(
-                        title: Text(I18n.translate("delete")),
-                        content: Text(I18n.translate("confirmDeleteExpense")),
-                        actions: [
-                          TextButton(
-                            onPressed: () => Navigator.of(ctx).pop(false),
-                            child: Text(I18n.translate("cancel")),
-                          ),
-                          TextButton(
-                            style: TextButton.styleFrom(foregroundColor: Theme.of(ctx).colorScheme.error),
-                            onPressed: () => Navigator.of(ctx).pop(true),
-                            child: Text(I18n.translate("delete")),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (confirmed != true || !context.mounted) return;
-                    final navigator = Navigator.of(context);
-                    await context.read<BudgetState>().deleteExpense(expense!);
-                    navigator.pop();
-                  },
-                  child: Text(I18n.translate("delete")),
-                ),
-                FilledButton(
-                  onPressed: () async {
-                    final double? amount = double.tryParse(
-                      amountController.text.replaceAll(",", "."),
-                    );
-
-                    if (amount == null || amount == 0) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(I18n.translate("validAmount"))),
-                      );
-                      return;
-                    }
-                    expense!.description = descriptionController.text;
-                    expense.date = selectedDate;
-                    expense.amount = amount;
-                    expense.accountId = int.parse(selectedIndex);
-
-                    final navigator = Navigator.of(context);
-                    if (isEditing) {
-                      await context.read<BudgetState>().saveExpense(expense);
-                    } else {
-                      await context.read<BudgetState>().saveExpense(expense);
-                    }
-                    navigator.pop();
-                  },
-                  child: Text(I18n.translate("save")),
-                ),
-              ],
-            );
-          },
-        );
-      },
-    );
-    return openCamera;
-
+  required BuildContext context,
+  String? category,
+  int? categoryId,
+  Expense? expense,
+  required String accountId,
+  required List<BankAccount> bankAccounts,
+  required int bankAccoutCount,
+  String? defaultVal,
+  bool allowCamera = false,
+  int? overrideBankAccount,
+}) async {
+  if (expense == null) {
+    await showQuickAdd(context, categoryId: categoryId, amount: parseAmount(defaultVal));
+  } else {
+    await showPBSheet<void>(context, (_) => _ExpenseEditor(expense: expense));
   }
+  return false;
+}
+
+class _ExpenseEditor extends StatefulWidget {
+  final Expense expense;
+
+  const _ExpenseEditor({required this.expense});
+
+  @override
+  State<_ExpenseEditor> createState() => _ExpenseEditorState();
+}
+
+class _ExpenseEditorState extends State<_ExpenseEditor> {
+  final _formKey = GlobalKey<FormState>();
+  late final _amount = TextEditingController(text: I18n.normalizeValueString(widget.expense.amount));
+  late final _note = TextEditingController(text: widget.expense.description);
+  late DateTime _date = widget.expense.date;
+  late int _categoryId = widget.expense.categoryId;
+  late int _accountId = widget.expense.accountId;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _toggleSign() {
+    final text = _amount.text;
+    _amount.text = text.startsWith("-") ? text.substring(1) : "-$text";
+    _amount.selection = TextSelection.collapsed(offset: _amount.text.length);
+  }
+
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _date,
+      firstDate: DateTime(2000),
+      lastDate: DateTime(2100),
+      cancelText: I18n.translate("cancel"),
+      helpText: I18n.translate("selectDate"),
+      confirmText: I18n.translate("ok"),
+      locale: Locale(I18n.getLocaleString()),
+    );
+    if (picked != null && mounted && !DateUtils.isSameDay(picked, _date)) setState(() => _date = picked);
+  }
+
+  Future<void> _run(Future<void> Function(BudgetState state) action) async {
+    final navigator = Navigator.of(context);
+    setState(() => _busy = true);
+    try {
+      await action(context.read<BudgetState>());
+      if (mounted) navigator.pop();
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _save() {
+    if (_busy || !(_formKey.currentState?.validate() ?? false)) return;
+    widget.expense
+      ..amount = parseAmount(_amount.text)!
+      ..description = _note.text.trim()
+      ..date = _date
+      ..categoryId = _categoryId
+      ..accountId = _accountId;
+    _run((state) => state.saveExpense(widget.expense));
+  }
+
+  Future<void> _delete() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AdaptiveAlertDialog(
+        title: Text(I18n.translate("delete")),
+        content: Text(I18n.translate("confirmDeleteExpense")),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(I18n.translate("cancel"))),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: Theme.of(context).colorScheme.error),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(I18n.translate("delete")),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await _run((state) => state.deleteExpense(widget.expense));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<BudgetState>();
+    final c = context.pb;
+    final categories = widget.expense.auto ? state.categories : state.bookableCategories;
+    final accounts = state.bankAccounts;
+    CategoryBudget? current;
+    for (final category in state.categories) {
+      if (category.categoryId == _categoryId) current = category;
+    }
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(16, 20, 16, 16 + MediaQuery.paddingOf(context).bottom),
+      child: Form(
+        key: _formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: 12,
+          children: [
+            Row(children: [
+              if (current != null) ...[CategoryTile.of(current), const SizedBox(width: 12)],
+              Expanded(child: Text(I18n.translate("editExpense"), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700))),
+              IconButton(icon: const Icon(Icons.close_rounded), tooltip: I18n.translate("close"), onPressed: () => Navigator.of(context).pop()),
+            ]),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+              Expanded(
+                child: DecimalAmountField(
+                  controller: _amount,
+                  labelKey: "moneyAmount",
+                  setState: setState,
+                  validator: (value) => (parseAmount(value) ?? 0) == 0 ? I18n.translate("validAmount") : null,
+                ),
+              ),
+              // the decimal keyboard of iOS has no minus
+              IconButton(
+                onPressed: _toggleSign,
+                tooltip: I18n.translate("changeSign"),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: const Text("±", textScaler: TextScaler.noScaling, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w500)),
+              ),
+            ]),
+            TextField(
+              controller: _note,
+              textCapitalization: TextCapitalization.sentences,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(labelText: I18n.translate("description")),
+              onSubmitted: (_) => _save(),
+            ),
+            DropdownButtonFormField<int>(
+              // a manual expense may still sit in a pot from before it became dynamic
+              initialValue: categories.any((cat) => cat.categoryId == _categoryId) ? _categoryId : null,
+              hint: Text(current?.displayName ?? I18n.translate("chooseCategory"), maxLines: 1, overflow: TextOverflow.ellipsis),
+              isExpanded: true,
+              decoration: InputDecoration(labelText: I18n.translate("planCategory")),
+              items: [
+                for (final category in categories)
+                  DropdownMenuItem(value: category.categoryId, child: Text(category.displayName, maxLines: 1, overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (id) => setState(() => _categoryId = id ?? _categoryId),
+            ),
+            if (accounts.length > 1)
+              DropdownButtonFormField<int>(
+                initialValue: accounts.any((a) => a.id == _accountId) ? _accountId : null,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: I18n.translate("filterBankAccount")),
+                items: [for (final a in accounts) DropdownMenuItem(value: a.id, child: Text(a.name, maxLines: 1, overflow: TextOverflow.ellipsis))],
+                onChanged: (id) => setState(() => _accountId = id ?? _accountId),
+              ),
+            Material(
+              color: c.bg,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: _pickDate,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Row(spacing: 10, children: [
+                    Icon(Icons.today_rounded, size: 20, color: c.mute),
+                    Expanded(child: Text(DateFormat.yMMMMd(I18n.getLocaleString()).format(_date), style: const TextStyle(fontSize: 16))),
+                  ]),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+              onPressed: _busy ? null : _save,
+              child: Text(I18n.translate("save")),
+            ),
+            TextButton(
+              style: TextButton.styleFrom(foregroundColor: c.danger),
+              onPressed: _busy ? null : _delete,
+              child: Text(I18n.translate("delete")),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

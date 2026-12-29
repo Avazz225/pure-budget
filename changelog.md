@@ -8,6 +8,66 @@
 
 ## Changelog
 
+### 5.0.0 bundle 47 (31.12.2026)
+
+#### New design
+- **All screens rebuilt** — five areas (Overview, Bookings, Planning, Accounts, Statistics) with one design system in light and dark; navigation bar on phones, side navigation and multi-column pages on tablets and desktop
+- **Quick entry** — new sheet with its own number pad: amount, category, save; with undo
+- Categories have icons; existing categories get one guessed from their name
+
+#### New features
+- **Search and filters** for all bookings
+- **Remaining budget** — a category can carry unspent budget (or overspending) into the next period
+- **Dynamic pots** — a category whose budget follows its fixed costs; it cannot be booked by hand
+- **Bank statement import (CSV)** — recognizes columns and duplicates; every import can be undone as a whole
+- **Category rules** (Pro) — assign imported and new bookings by text
+- **Forecast** (Pro) — expected balance at the end of the period
+- **New widgets on Android and iOS** — total and categories, with a "+" that opens the quick entry
+- **Restore the state before the first sync** — Settings → Sync & Data
+
+#### Changed
+- Installment plans end after the last rate; first and last amounts are booked as entered
+- The app lock no longer opens when the prompt is cancelled; widget links wait until the app is unlocked
+- Deletions now win in the sync: rows deleted on one device no longer come back
+- **Months in which the app was not opened are caught up** — periods, fixed costs, settlements and balances, up to five years back
+- Money flows between accounts are part of the receiver's balance that is carried over
+- The CSV export has a column that marks entries which must not be added up
+
+#### Bug fixes
+- Reset day at the end of a month and repeated creation of periods
+- A booking counts in the overview in the second it is saved
+- **Nothing counts twice any more**
+  - money flows between two accounts are no spending under "All accounts"
+  - money that was already sent to a credit card is deducted from its settlement
+  - bookings and the PDF count a card purchase or its settlement, never both; entries left out are marked
+  - two devices that settle the same card offline end up with one settlement
+  - the bank statement import recognizes the debit of a settled credit card
+  - deleting a credit card no longer brings back its settled purchases
+- Card purchases that are entered or imported after the settlement are added to it
+- The banner area is hidden when no ad can be loaded
+
+#### Technical
+- DB schema v45; `remoteDbVersion` unchanged (9)
+- Sync engine rewritten (`local_sync_store.dart`, `sync_tables.dart`), backup copy before the first sync
+- Statistics, account and search queries run in SQL instead of loading all bookings
+- share_plus 13, file_picker 13, flutter_secure_storage 10, local_auth 3; flutter_charts, flutter_staggered_grid_view and introduction_screen removed
+- Secure storage excluded from Android backups
+- 377 automated tests
+
+### 4.1.0 bundle 46 (07.06.2026)
+
+#### Settings
+- **Settings reworked as a categorised list** (similar to WhatsApp) — grouped into General, Accounts & Security, Appearance, Notifications, Sync & Data, Help & Support, and About; each opens its own screen
+- **Help and Design Customization moved into Settings** — both removed from the app-bar overflow menu, now reachable as Settings categories
+
+#### Customization
+- **"Liquid Glass" look (Pro)** — new translucent, blurred glass style for cards, app bar, and bottom navigation; toggle lives in Customization → Appearance, gated behind Pro
+- DB schema v42: `liquidGlassMode` flag added to `design`
+
+#### Architecture
+- Settings screen split from one large file into 7 focused category screens under `lib/screens_shared/settings/`
+- New shared `glassSurface`/`GlassCard`/`glassBlurWrap` helpers encapsulate the blur/translucency styling used by Liquid Glass
+
 ### 4.0.1 bundle 45 (06.06.2026)
 
 - fix multiple creations of autoexpenses when using multiple bank accounts

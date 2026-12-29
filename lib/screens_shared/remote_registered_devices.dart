@@ -70,6 +70,7 @@ class RemoteRegisteredDevicesState extends State<RemoteRegisteredDevices> {
                           icon: const Icon(Icons.edit_rounded),
                           onPressed: () async {
                             Map<String, dynamic> result = await showCustomDeviceNameDialog(context: context, budgetState: widget.budgetState, uuid: item["id"], metadata: metadata);
+                            if (!mounted) return;
                             setState(() {
                               registeredDevices[index]['deviceMetadata'] = jsonEncode(result);
                             });
@@ -86,7 +87,7 @@ class RemoteRegisteredDevicesState extends State<RemoteRegisteredDevices> {
                             processing = true;
                           });
                           int newStatus = (registeredDevices[index]['blocked'].toString() == "0" ) ? 1 : 0;
-                          if ((await widget.budgetState.changeBlockStatus(newStatus, item['id']))) {
+                          if ((await widget.budgetState.changeBlockStatus(newStatus, item['id'])) && mounted) {
                             setState(() {
                               registeredDevices[index]['blocked'] = newStatus;
                             });
@@ -99,9 +100,11 @@ class RemoteRegisteredDevicesState extends State<RemoteRegisteredDevices> {
                             );
                           }
                         } finally {
-                          setState(() {
-                            processing = false;
-                          });
+                          if (mounted) {
+                            setState(() {
+                              processing = false;
+                            });
+                          }
                         }
                       }, 
                       child: (processing) ? loadingAnimation(Colors.white) : Text(blocked ? I18n.translate("unblock") : I18n.translate("block"))

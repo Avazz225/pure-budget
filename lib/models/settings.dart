@@ -27,6 +27,9 @@ class Settings {
   late bool includePlanned;
   late bool tourCompleted;
 
+  /// Column values as they were last read from or written to the database.
+  late Map<String, dynamic> _stored;
+
   Settings(Map<String, dynamic> values) {
     id = values['id'] as int;
     currency = values['currency'] as String;
@@ -53,6 +56,8 @@ class Settings {
     showAvailableBudget = values['showAvailableBudget'] == 1 || values['showAvailableBudget'] == "1";
     includePlanned = values['includePlanned'] == 1 || values['includePlanned'] == "1";
     tourCompleted = values['tourCompleted'] == 1 || values['tourCompleted'] == "1";
+
+    _stored = toMap();
   }
 
   Map<String, dynamic> toMap() {
@@ -85,8 +90,15 @@ class Settings {
     };
   }
 
+  /// Writes only what was changed on this object. Several copies of the settings
+  /// exist, and a stale one must not undo what another one has saved.
   Future<void> save() async {
     final values = toMap();
-    await DatabaseHelper().genericUpdate("settings", values);
+    final changed = {
+      for (final entry in values.entries)
+        if (entry.value != _stored[entry.key] || const ["id", "lastProcessedBatchId"].contains(entry.key)) entry.key: entry.value
+    };
+    await DatabaseHelper().genericUpdate("settings", changed);
+    _stored = values;
   }
 }

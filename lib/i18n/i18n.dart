@@ -46,11 +46,10 @@ class I18n {
       defaultLocale = locale;
     }
 
-    if (!providedLanguages.any((lang) => languageCode.startsWith(lang))){
-      language = "en";
-    } else {
-      language = providedLanguages.where((lang) => languageCode.startsWith(lang)).toList()[0];
-    }
+    // systems say "pt_BR"; the longest match wins, so that is not taken for "pt"
+    final code = languageCode.toLowerCase();
+    language = providedLanguages.where(code.startsWith).fold("", (best, lang) => lang.length > best.length ? lang : best);
+    if (language.isEmpty) language = "en";
     
     commaAsSeparator = commaLang.contains(language);
     String jsonString = await rootBundle.loadString('lib/i18n/$language.json');
@@ -94,6 +93,19 @@ class I18n {
   static String getLocaleString() {
     if (language == "klingon" || language == "elbian") return "en";
     return language.substring(0, 2);
+  }
+
+  /// Locale of the app language, for dates and the texts of Flutter itself. The
+  /// region of the system is kept when it belongs to the same language.
+  static Locale get locale {
+    final wanted = switch (language) {
+      "" || "klingon" || "elbian" => const Locale("en"),
+      "pt" => const Locale("pt", "PT"),
+      "pt_br" => const Locale("pt", "BR"),
+      _ => Locale(language),
+    };
+    final sameLanguage = wanted.countryCode == null && defaultLocale.languageCode == wanted.languageCode;
+    return sameLanguage ? defaultLocale : wanted;
   }
 
   static List<Locale> getLocales() {

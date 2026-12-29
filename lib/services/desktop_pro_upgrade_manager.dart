@@ -10,21 +10,23 @@ import 'package:windows_store/windows_store.dart';
 class ProUpgradeManager {
   static final _productId = (Platform.isWindows) ? proVersionProductIdWindows : proVersionProductIdMac;
   final Logger _logger = Logger();
+  final InAppPurchase? _store;
+  final Duration restoreTimeout;
+
+  /// [store] replaces the App Store in tests.
+  ProUpgradeManager({InAppPurchase? store, this.restoreTimeout = const Duration(seconds: 30)}) : _store = store;
+
+  InAppPurchase get _appStore => _store ?? InAppPurchase.instance;
 
   Future<void> ensureProUpgrade({
     required bool isProLocally,
     required BudgetState budgetState,
   }) async {
     try {
-      bool result = false;
       if (Platform.isMacOS) {
-        await _restorePurchase(budgetState);
-        if (budgetState.settings.isDesktopPro) {
-          return;
-        }
-        await _buyOnMac(budgetState);
+        await upgradeWithAppStore(() => budgetState.updateIsDesktopPro(true));
       } else if (Platform.isWindows) {
-        result = await _buyOnWindows();
+        final result = await _buyOnWindows();
         await budgetState.updateIsDesktopPro(result);
       }
     } catch (e) {
@@ -32,83 +34,56 @@ class ProUpgradeManager {
     }
   }
 
-  Future<void> _restorePurchase(BudgetState budgetState) async {
-    final completer = Completer<void>();
+  /// Restores an earlier purchase or, if there is none, starts a new one.
+  Future<void> upgradeWithAppStore(Future<void> Function() unlock) async {
+    if (!await _appStore.isAvailable()) throw Exception("App Store not available");
 
-    final available = await InAppPurchase.instance.isAvailable();
-    if (!available) throw Exception("App Store not available");
+    _logger.debug("Restoring purchases", tag: "desktopUpgrade");
+    final restored = await _awaitPurchase(unlock, _appStore.restorePurchases, isRestore: true);
+    if (restored) return;
 
-    final subscription = InAppPurchase.instance.purchaseStream.listen(
-      (purchases) async {
-        _logger.debug("Processing purchases", tag: "desktopUpgrade");
-        for (final purchase in purchases) {
-          if (purchase.productID == _productId) {
-            if (purchase.status == PurchaseStatus.purchased ||
-                purchase.status == PurchaseStatus.restored) {
-              _logger.debug("Purchase or restore found", tag: "desktopUpgrade");
-              await budgetState.updateIsDesktopPro(true);
-              if (!completer.isCompleted) completer.complete();
-              return;
-            }
-          }
-        }
-      },
-      onError: (error) {
-        _logger.error("Error in purchase stream: $error", tag: "desktopUpgrade");
-        if (!completer.isCompleted) completer.completeError(error);
-      },
-    );
-
-    try {
-      _logger.debug("Restoring purchases", tag: "desktopUpgrade");
-      await InAppPurchase.instance.restorePurchases();
-      await completer.future;
-    } finally {
-      await subscription.cancel();
-    }
+    _logger.debug("Executing purchases", tag: "desktopUpgrade");
+    final products = await _appStore.queryProductDetails({_productId});
+    if (products.productDetails.isEmpty) throw Exception("Product not found");
+    await _awaitPurchase(unlock, () => _appStore.buyNonConsumable(
+      purchaseParam: PurchaseParam(productDetails: products.productDetails.first),
+    ));
   }
 
-  Future<void> _buyOnMac(BudgetState budgetState) async {
-    final completer = Completer<void>();
+  /// Runs [action] and waits for its result. Returns whether Pro was unlocked;
+  /// a cancelled or failed purchase ends the waiting as well.
+  Future<bool> _awaitPurchase(Future<void> Function() unlock, Future<void> Function() action, {bool isRestore = false}) async {
+    final completer = Completer<bool>();
+    void finish(bool result) {
+      if (!completer.isCompleted) completer.complete(result);
+    }
 
-    final available = await InAppPurchase.instance.isAvailable();
-    if (!available) throw Exception("App Store not available");
-
-    final subscription = InAppPurchase.instance.purchaseStream.listen(
+    final subscription = _appStore.purchaseStream.listen(
       (purchases) async {
-        _logger.debug("Processing purchases", tag: "desktopUpgrade");
+        // The store reports "nothing to restore" with an empty list.
+        if (purchases.isEmpty && isRestore) finish(false);
         for (final purchase in purchases) {
-          if (purchase.productID == _productId) {
-            if (purchase.status == PurchaseStatus.purchased ||
-                purchase.status == PurchaseStatus.restored) {
-              _logger.debug("Purchase or restore found", tag: "desktopUpgrade");
-              await budgetState.updateIsDesktopPro(true);
-              if (!completer.isCompleted) completer.complete();
-              return;
-            }
+          if (purchase.productID != _productId || purchase.status == PurchaseStatus.pending) continue;
+          final success = purchase.status == PurchaseStatus.purchased || purchase.status == PurchaseStatus.restored;
+          try {
+            if (success) await unlock();
+            if (purchase.pendingCompletePurchase) await _appStore.completePurchase(purchase);
+          } catch (e) {
+            _logger.error("Could not finish the purchase: $e", tag: "desktopUpgrade");
           }
+          finish(success);
         }
       },
       onError: (error) {
         _logger.error("Error in purchase stream: $error", tag: "desktopUpgrade");
-        if (!completer.isCompleted) completer.completeError(error);
+        finish(false);
       },
     );
-
     try {
-      _logger.debug("Executing purchases", tag: "desktopUpgrade");
-      final products =
-          await InAppPurchase.instance.queryProductDetails({_productId});
-      if (products.productDetails.isEmpty) {
-        throw Exception("Product not found");
-      }
-
-      final purchaseParam =
-          PurchaseParam(productDetails: products.productDetails.first);
-      await InAppPurchase.instance.buyNonConsumable(
-        purchaseParam: purchaseParam,
-      );
-      await completer.future;
+      await action();
+      if (!isRestore) return await completer.future;
+      // Some systems never answer when there is nothing to restore.
+      return await completer.future.timeout(restoreTimeout, onTimeout: () => false);
     } finally {
       await subscription.cancel();
     }

@@ -11,6 +11,8 @@ import 'package:jne_household_app/database_helper.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 
+enum ImportResult { success, cancelled, failed }
+
 class BackupManager {
   /// Ly hpy lfns txxpc old stpc upxlwd qtyope. Spckwtnspy Rwünvhfydns. Of slde xptyp cprcpe xpddlrp rpqfyopy. Otp Xpddlrp dzww xtc yfc pehld Wtyopcfyr gpcdnslqqpy. Hpc hptß htp hpte dtp pd dnslqqe.
   static const _fileName = "pureBudget_export.pbstate";
@@ -68,6 +70,10 @@ class BackupManager {
       "realized_bankaccounts": realizedBankaccounts,
       "realized_categorybudgets": realizedCategoryBudgets,
       "realized_autoexpenses": realizedAutoexpenses,
+      "category_options": await db.exportTable("categoryOptions"),
+      "category_rules": await db.exportTable("categoryRules"),
+      "import_batches": await db.exportTable("importBatches"),
+      "imported_expenses": await db.exportTable("importedExpenses"),
     };
 
     final json = jsonEncode(fullBackup);
@@ -89,33 +95,24 @@ class BackupManager {
           _logger.debug('Could not open file explorer for $fileUri', tag: "export");
         }
       } else {
-        await Share.shareXFiles([XFile(filePath)], text: I18n.translate("myBudgetData"));
+        await SharePlus.instance.share(ShareParams(files: [XFile(filePath)], text: I18n.translate("myBudgetData")));
       }
     } catch (e) {
       _logger.error("Error saving export data: $e", tag: "export");
     }
   }
 
-  static Future<bool> importDataFromFile({String? path}) async {
-    if (path == null) {
-      final result = await FilePicker.platform.pickFiles();
-      if (result == null || result.files.isEmpty) return false;
-      path = result.files.single.path;
-    }
-
-    if (path == null) return false;
-
-    final file = File(path);
-    final encryptedContent = await file.readAsString();
-
+  static Future<ImportResult> importDataFromFile({String? path}) async {
     try {
-      final decryptedJson = _decrypt(encryptedContent);
-      await DatabaseHelper().importData(jsonDecode(decryptedJson));
+      path ??= (await FilePicker.pickFile())?.path;
+      if (path == null) return ImportResult.cancelled;
 
-      return true;
+      final decryptedJson = _decrypt(await File(path).readAsString());
+      await DatabaseHelper().importData(jsonDecode(decryptedJson));
+      return ImportResult.success;
     } catch (e) {
-      _logger.error("Error decrypting import data: $e", tag: "import");
-      return false;
+      _logger.error("Error importing data: $e", tag: "import");
+      return ImportResult.failed;
     }
   }
 

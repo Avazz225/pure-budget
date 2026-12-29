@@ -6,8 +6,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:jne_household_app/database_helper.dart';
-import 'package:jne_household_app/services/background_jobs.dart';
+import 'package:jne_household_app/design/theme.dart';
 import 'package:jne_household_app/services/notification_service.dart';
 import 'package:jne_household_app/services/uri_handler.dart';
 import 'package:jne_household_app/widgets_mobile/dialogs/age_verification_popup.dart';
@@ -16,16 +15,15 @@ import 'package:jne_household_app/services/quick_actions_service.dart';
 import 'package:jne_household_app/logger.dart';
 import 'package:jne_household_app/models/budget_state.dart';
 import 'package:jne_household_app/models/design_state.dart';
-import 'package:jne_household_app/screens_desktop/desktop_home_screen.dart';
+import 'package:jne_household_app/pages/quick_add.dart';
+import 'package:jne_household_app/pages/shell.dart';
 import 'package:jne_household_app/screens_shared/introduction.dart';
 import 'package:jne_household_app/widgets_shared/app_background.dart';
 import 'package:jne_household_app/widgets_shared/dialogs/adaptive_alert_dialog.dart';
-import 'package:jne_household_app/widgets_shared/dialogs/expense_dialog.dart';
-import 'package:local_auth/local_auth.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'package:jne_household_app/screens_mobile/mobile_home_screen.dart';
+import 'package:jne_household_app/helper/app_lock.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/services/initialization_service.dart';
 import 'package:tray_manager/tray_manager.dart';
@@ -53,35 +51,20 @@ Future<void> main() async {
   // initialize app
   final initializationData = await InitializationService.initializeApp();
   logger.info("Initialization finished", tag: "init");
-  logger.info("Initialize notification service", tag: "init");
-  if (!Platform.isWindows) {
-    await NotificationService().init();
-    if (kDebugMode) {
-      NotificationService().getPendingReminders();
-    }
-  }
-  
-  logger.info("Initialization of notification service finished", tag: "init");
-
   logger.info("Initialize quick actions", tag: "quickActions");
   await quickActions.init(
-    categories: initializationData.budgetState.categories,
-    sharedDbRegistered: initializationData.budgetState.settings.sharedDbUrl != "none",
+    initializationData.budgetState,
     onActionSelected: (action) async {
       logger.debug("Action called: $action", tag: "quickActions");
       if (action.startsWith("new?")) {
         final catId = int.tryParse(action.substring(4));
         logger.debug("New expense for category: $catId", tag: "quickActions");
-        showExpenseDialog(
-          context: navigatorKey.currentContext!,
-          category: initializationData.budgetState.categories.where((c) => c.categoryId == catId).first.category,
-          categoryId: catId,
-          accountId: initializationData.budgetState.settings.filterBudget,
-          bankAccounts: initializationData.budgetState.bankAccounts,
-          bankAccoutCount: initializationData.budgetState.bankAccounts.length,
-          allowCamera: initializationData.budgetState.proStatusIsSet(mobileOnly: true),
-          overrideBankAccount: initializationData.budgetState.categories.where((c) => c.categoryId == catId).first.overrideBankAccount,
-        );
+        if (Platform.isWindows || Platform.isMacOS) {
+          // the tray also works while the window is hidden
+          await windowManager.show();
+          await windowManager.focus();
+        }
+        _openQuickAdd(initializationData.budgetState, catId);
       } else {
         switch (action) {
           case 'sync':
@@ -124,7 +107,33 @@ Future<void> main() async {
         child: HouseholdBudgetApp(lockApp: initializationData.budgetState.settings.lockApp),
       ),
     );
+    // scheduling takes a while and must not delay the first frame
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initNotifications());
   });
+}
+
+/// Opens the entry sheet, after the first frame when the app has just started.
+Future<void> _openQuickAdd(BudgetState state, int? categoryId) async {
+  if (!state.isSetupComplete) return;
+  await whenUnlocked();
+  final context = navigatorKey.currentContext;
+  if (context == null) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openQuickAdd(state, categoryId));
+  } else {
+    showQuickAdd(context, categoryId: categoryId);
+  }
+}
+
+Future<void> _initNotifications() async {
+  if (Platform.isWindows) return;
+  try {
+    await NotificationService().init();
+    if (kDebugMode) {
+      await NotificationService().getPendingReminders();
+    }
+  } catch (e) {
+    Logger().error("Could not initialize notifications: $e", tag: "notification");
+  }
 }
 
 class HouseholdBudgetApp extends StatefulWidget {
@@ -138,9 +147,7 @@ class HouseholdBudgetApp extends StatefulWidget {
 
 
 class _HouseholdBudgetAppState extends State<HouseholdBudgetApp> with WidgetsBindingObserver {
-  final LocalAuthentication auth = LocalAuthentication();
-  bool _isAuthenticated = false;
-  bool _didExecuteJobs = false;
+  bool _authenticating = false;
 
   @override
   void initState() {
@@ -150,6 +157,16 @@ class _HouseholdBudgetAppState extends State<HouseholdBudgetApp> with WidgetsBin
     }
     _authenticate(widget.lockApp);
     WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncAndRunJobs());
+  }
+
+  Future<void> _syncAndRunJobs() async {
+    if (!mounted) return;
+    try {
+      await Provider.of<BudgetState>(context, listen: false).syncAndRunJobs();
+    } catch (e, stack) {
+      Logger().error("Could not sync or run jobs: $e\n$stack", tag: "background jobs");
+    }
   }
 
   Future<void> _initUserStatus() async {
@@ -191,89 +208,52 @@ class _HouseholdBudgetAppState extends State<HouseholdBudgetApp> with WidgetsBin
   void didChangeAppLifecycleState(AppLifecycleState state) async {
     if (state == AppLifecycleState.resumed) {
       // App kommt aus dem Hintergrund in den Vordergrund
-      _didExecuteJobs = false;
-      _checkAndRunJobs();
-    }
-  }
-
-  Future<void> _checkAndRunJobs() async {
-    if (!_didExecuteJobs) {
-      _didExecuteJobs = true;
-      final dbHelper = DatabaseHelper();
-      final settings = await dbHelper.getSettings();
-
-      await backgroundJobs(dbHelper: dbHelper, lastAutoExpenseRun: settings.lastAutoExpenseRun);
-
-      if (settings.sharedDbUrl != "none") {
-        Provider.of<BudgetState>(context, listen: false).syncSharedDb();
-      }
+      _syncAndRunJobs();
     }
   }
 
   Future<void> _authenticate(bool authRequired) async {
-    // local_auth is not available on Linux or desktop platforms that don't support biometrics
-    if (Platform.isLinux || !authRequired) {
-      setState(() => _isAuthenticated = true);
-      return;
-    }
-    try {
-      bool supported = await auth.isDeviceSupported();
-      bool biometricAvailable = await auth.canCheckBiometrics;
-      final isBiometricAvailable = biometricAvailable || supported;
-
-      if (isBiometricAvailable) {
-        _isAuthenticated = await auth.authenticate(
-          localizedReason: I18n.translate("authRequired"),
-          options: const AuthenticationOptions(
-            useErrorDialogs: true,
-            stickyAuth: true,
-          ),
-        );
-      } else {
-        _isAuthenticated = true;
-      }
-      setState(() {});
-    } catch (e) {
-      // Authentication failed or plugin unavailable — grant access so the app
-      // doesn't become permanently locked. The error is logged for diagnostics.
-      Logger().warning("User authentication failed: $e", tag: "auth");
-      setState(() => _isAuthenticated = true);
-    }
+    if (_authenticating) return;
+    _authenticating = true;
+    final unlocked = !authRequired || await confirmIdentity();
+    _authenticating = false;
+    appUnlocked.value = unlocked;
+    if (mounted) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
-    _checkAndRunJobs();
     final budgetState = Provider.of<BudgetState>(context);
     final designState = Provider.of<DesignState>(context);
     
     return MaterialApp(
       navigatorKey: navigatorKey,
       title: I18n.translate("appTitle"),
-      theme: ThemeData.light(),
-      darkTheme: ThemeData.dark(),
-      themeMode: ThemeMode.system,
+      theme: pbTheme(Brightness.light),
+      darkTheme: pbTheme(Brightness.dark),
+      themeMode: designState.themeMode,
       debugShowCheckedModeBanner: false,
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
       ],
-      supportedLocales: I18n.getLocales(),
+      locale: I18n.locale,
+      supportedLocales: [I18n.locale],
       home: budgetState.isSetupComplete ?
         (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.macOS) ?
-        AppWithOptionalBackground(background: (designState.appBackgroundSolid) ? null : AppBackground(imagePath: designState.customBackgroundPath, gradientOption: designState.appBackground, blur: designState.customBackgroundBlur, blurIntensity: designState.blurIntensity, customGradient: designState.customGradient,), child: const DesktopHomeScreen())
+        AppWithOptionalBackground(background: (designState.appBackgroundSolid) ? null : AppBackground(imagePath: designState.customBackgroundPath, gradientOption: designState.appBackground, blur: designState.customBackgroundBlur, blurIntensity: designState.blurIntensity, customGradient: designState.customGradient,), child: const AppShell())
         :
-        (_isAuthenticated) ?
-        AppWithOptionalBackground(background: (designState.appBackgroundSolid) ? null : AppBackground(imagePath: designState.customBackgroundPath, gradientOption: designState.appBackground, blur: designState.customBackgroundBlur, blurIntensity: designState.blurIntensity, customGradient: designState.customGradient,), child: const HomeScreen())
+        appUnlocked.value ?
+        AppWithOptionalBackground(background: (designState.appBackgroundSolid) ? null : AppBackground(imagePath: designState.customBackgroundPath, gradientOption: designState.appBackground, blur: designState.customBackgroundBlur, blurIntensity: designState.blurIntensity, customGradient: designState.customGradient,), child: const AppShell())
         :
         AdaptiveAlertDialog(
           title: Text(I18n.translate("authRequired")),
           content: Text(I18n.translate("authTextApp", placeholders: {"appName": I18n.translate("appTitle")})),
           actions: [
             TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(I18n.translate("cancel")),
+              onPressed: () => _authenticate(true),
+              child: Text(I18n.translate("unlock")),
             ),
           ],
         )

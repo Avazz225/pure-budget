@@ -1,10 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:jne_household_app/helper/btn_styles.dart';
+import 'package:jne_household_app/helper/app_lock.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
-import 'package:jne_household_app/logger.dart';
 import 'package:jne_household_app/widgets_shared/dialogs/adaptive_alert_dialog.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:local_auth/local_auth.dart';
 
 
 class KeySharingDialog extends StatefulWidget {
@@ -17,7 +16,6 @@ class KeySharingDialog extends StatefulWidget {
 }
 
 class _KeySharingDialogState extends State<KeySharingDialog> {
-  final LocalAuthentication auth = LocalAuthentication();
   bool _isAuthenticated = false;
   bool _qr = true;
 
@@ -28,30 +26,11 @@ class _KeySharingDialogState extends State<KeySharingDialog> {
   }
 
   Future<void> _authenticate() async {
-    try {
-      bool supported = await auth.isDeviceSupported();
-      bool biometricAvailable = await auth.canCheckBiometrics;
-
-      final isBiometricAvailable = biometricAvailable || supported;
-      if (isBiometricAvailable) {
-        _isAuthenticated = await auth.authenticate(
-          localizedReason: I18n.translate("authRequired"),
-          options: const AuthenticationOptions(
-            useErrorDialogs: true,
-            stickyAuth: true,
-          ),
-        );
-      } else {
-        // Fallback: PC no auth required
-        _isAuthenticated = true;
-      }
-      setState(() {});
-    } catch (e) {
-      Logger().warning("User authentication failed: $e", tag: "auth");
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(I18n.translate("authFailed", placeholders: {'error': e.toString()}))),
-      );
+    final unlocked = await confirmIdentity();
+    if (!mounted) return;
+    if (unlocked) {
+      setState(() => _isAuthenticated = true);
+    } else {
       Navigator.of(context).pop();
     }
   }

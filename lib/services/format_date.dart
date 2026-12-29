@@ -1,11 +1,9 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:jne_household_app/logger.dart';
 import '../i18n/i18n.dart';
 
-String locale = PlatformDispatcher.instance.locale.toString();
+String get locale => I18n.locale.toString();
 
 String formatDate(String? dateString, BuildContext context, {bool short=false, year=true}) {
   if (dateString == null || dateString.isEmpty) {

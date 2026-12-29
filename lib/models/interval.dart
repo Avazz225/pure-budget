@@ -26,7 +26,7 @@ class PBInterval {
     };
   }
 
-  Future<void> save({Database? dbObj}) async {
+  Future<void> save({DatabaseExecutor? dbObj}) async {
     final db = dbObj ?? await DatabaseHelper().database;
     final values = toMap();
     if (id == null) {

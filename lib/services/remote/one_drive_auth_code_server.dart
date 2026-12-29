@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+// Already part of the app through googleapis_auth and uuid.
+// ignore: depend_on_referenced_packages
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:jne_household_app/helper/post_auth_page.dart';
@@ -8,6 +11,7 @@ import 'dart:convert';
 
 import 'package:jne_household_app/services/remote/auth.dart';
 import 'package:jne_household_app/logger.dart';
+import 'package:jne_household_app/shared_database/storage_backend.dart';
 
 class AccessCredentials {
   final String accessToken;
@@ -32,6 +36,9 @@ class AuthorizationCodeGrantServerFlow {
   final List<String> scopes;
   final Function userPrompt;
   final int listenPort;
+  final Duration timeout;
+  final http.Client _client;
+  final String _codeVerifier = _randomString(64);
 
   AuthorizationCodeGrantServerFlow({
     required this.clientId,
@@ -39,78 +46,60 @@ class AuthorizationCodeGrantServerFlow {
     required this.scopes,
     required this.userPrompt,
     this.listenPort = 0,
-  });
+    this.timeout = const Duration(minutes: 5),
+    http.Client? httpClient,
+  }) : _client = httpClient ?? http.Client();
 
   Future<AccessCredentials> run() async {
     final server = await HttpServer.bind('localhost', listenPort);
-
     try {
-      final port = server.port;
-      final redirectUri = 'http://localhost:$port';
-      final state = _randomState();
+      final redirectUri = 'http://localhost:${server.port}';
+      final state = _randomString(32);
 
       // Prompt user and wait for them to authorize.
-      final authUrl = _buildAuthUrl(redirectUri, state);
-      await userPrompt(authUrl);
+      await userPrompt(_buildAuthUrl(redirectUri, state));
+      return await _waitForCallback(server, redirectUri, state).timeout(timeout);
+    } finally {
+      await server.close(force: true);
+    }
+  }
 
-      // Wait for the server to receive the callback.
-      final request = await server.first;
-      final uri = request.uri;
+  Future<AccessCredentials> _waitForCallback(HttpServer server, String redirectUri, String state) async {
+    await for (final request in server) {
+      final parameters = request.uri.queryParameters;
+      // Anything on this computer can send requests here (e.g. the browser asks
+      // for an icon). Only the answer to our own request counts.
+      if (request.method != 'GET' || parameters['state'] != state) {
+        request.response.statusCode = HttpStatus.notFound;
+        await request.response.close();
+        continue;
+      }
 
       try {
-        if (request.method != 'GET') {
-          throw Exception(
-            'Invalid response from server (expected GET request callback, got: ${request.method}).',
-          );
+        final code = parameters['code'];
+        if (parameters['error'] != null || code == null || code.isEmpty) {
+          throw Exception('The sign-in was not completed: ${parameters['error']}');
         }
-
-        final returnedState = uri.queryParameters['state'];
-        if (state != returnedState) {
-          throw Exception('Invalid response from server (state did not match).');
-        }
-
-        final error = uri.queryParameters['error'];
-        if (error != null) {
-          throw Exception(
-            'Error occurred while obtaining access credentials: $error',
-          );
-        }
-
-        final code = uri.queryParameters['code'];
-        if (code == null || code.isEmpty) {
-          throw Exception('Invalid response from server (no auth code transmitted).');
-        }
-
-        final credentials = await _exchangeCodeForToken(
-          code,
-          redirectUri,
-        );
-
-        
+        final credentials = await _exchangeCodeForToken(code, redirectUri);
         request.response
-          ..statusCode = 200
+          ..statusCode = HttpStatus.ok
           ..headers.set('content-type', 'text/html; charset=UTF-8')
-          ..write(
-            customPostAuthPage,
-          );
+          ..write(customPostAuthPage);
         await request.response.close();
-        
-
         return credentials;
       } catch (e) {
-        request.response.statusCode = 500;
+        request.response.statusCode = HttpStatus.internalServerError;
         await request.response.close().catchError((_) {});
         rethrow;
       }
-    } finally {
-      await server.close();
     }
+    throw Exception('The sign-in was not completed');
   }
 
   Future<AccessCredentials> refreshAccessToken(String refreshToken) async {
     const tokenUrl = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
 
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse(tokenUrl),
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
@@ -121,7 +110,7 @@ class AuthorizationCodeGrantServerFlow {
         "refresh_token": refreshToken,
         "grant_type": "refresh_token",
       },
-    );
+    ).timeout(const Duration(seconds: 20));
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
@@ -136,11 +125,14 @@ class AuthorizationCodeGrantServerFlow {
         expiry: expiry,
       );
     } else {
-      throw Exception('Failed to refresh access token: ${response.body}');
+      // 400/401: the refresh token expired or was revoked.
+      if (response.statusCode == 400 || response.statusCode == 401) throw const SignInRequiredException();
+      throw StorageStatusException(response.statusCode);
     }
   }
 
   String _buildAuthUrl(String redirectUri, String state) {
+    final codeChallenge = base64UrlEncode(sha256.convert(ascii.encode(_codeVerifier)).bytes).replaceAll('=', '');
     final scopesEncoded = Uri.encodeComponent(scopes.join(' '));
     return "https://login.microsoftonline.com/common/oauth2/v2.0/authorize"
         "?client_id=$clientId"
@@ -148,12 +140,14 @@ class AuthorizationCodeGrantServerFlow {
         "&redirect_uri=${Uri.encodeComponent(redirectUri)}"
         "&response_mode=query"
         "&scope=$scopesEncoded"
-        "&state=$state";
+        "&state=$state"
+        "&code_challenge=$codeChallenge"
+        "&code_challenge_method=S256";
   }
 
   Future<AccessCredentials> _exchangeCodeForToken(String code, String redirectUri) async {
     const tokenUrl = "https://login.microsoftonline.com/common/oauth2/v2.0/token";
-    final response = await http.post(
+    final response = await _client.post(
       Uri.parse(tokenUrl),
       headers: {
         "Content-Type": "application/x-www-form-urlencoded",
@@ -162,10 +156,11 @@ class AuthorizationCodeGrantServerFlow {
         "client_id": clientId,
         "client_secret": clientSecret,
         "code": code,
+        "code_verifier": _codeVerifier,
         "redirect_uri": redirectUri,
         "grant_type": "authorization_code",
       },
-    );
+    ).timeout(const Duration(seconds: 20));
 
     if (response.statusCode == 200) {
       final data = jsonDecode(response.body);
@@ -180,14 +175,14 @@ class AuthorizationCodeGrantServerFlow {
         expiry: expiry,
       );
     } else {
-      throw Exception('Failed to exchange code for token: ${response.body}');
+      throw StorageStatusException(response.statusCode);
     }
   }
 
-  String _randomState() {
+  static String _randomString(int length) {
     const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
     final random = Random.secure();
-    return List.generate(16, (index) => chars[random.nextInt(chars.length)]).join();
+    return List.generate(length, (index) => chars[random.nextInt(chars.length)]).join();
   }
 }
 
@@ -205,7 +200,9 @@ class TokenManager {
 
     final now = DateTime.now();
     if (_credentials!.expiry.isBefore(now)) {
-      _credentials = await flow.refreshAccessToken(_credentials!.refreshToken!);
+      final refreshToken = _credentials!.refreshToken;
+      if (refreshToken == null) throw const SignInRequiredException();
+      _credentials = await flow.refreshAccessToken(refreshToken);
       await saveKey(_credentials!.toJsonString(), "oneDriveAccessTokenJson");
       _logger.debug("Access Token refrehed", tag: "oneDrive");
     } else if (kDebugMode) {

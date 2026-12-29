@@ -11,6 +11,20 @@ class CategoryBudget {
   Color color;
   int? overrideBankAccount;
 
+  /// Key in `categoryIcons`, null while nothing was chosen.
+  String? icon;
+
+  /// A dynamic pot: [budget] is the sum of its fixed costs and manual expenses
+  /// cannot be booked into it.
+  bool fixedOnly;
+
+  /// Left over from earlier intervals, comes on top of [budget].
+  double carriedOver;
+
+  double get available => budget + carriedOver;
+  double get left => available - spent;
+  String get displayName => categoryId == -1 ? I18n.translate("unassigned") : category;
+
   CategoryBudget({
     required this.category,
     required this.categoryId,
@@ -19,6 +33,9 @@ class CategoryBudget {
     required this.position,
     this.color = Colors.grey,
     required this.overrideBankAccount,
+    this.icon,
+    this.fixedOnly = false,
+    this.carriedOver = 0.0,
   });
 
   Map<String, Object> toWidgetData(double unassignedBudget) {
@@ -27,7 +44,7 @@ class CategoryBudget {
     return {
       "id": categoryId,
       "name": categoryId == -1 ? I18n.translate("unassigned") : category,
-      "total": I18n.normalizeValueString(categoryId == -1 ? unassignedBudget : budget),
+      "total": I18n.normalizeValueString(categoryId == -1 ? unassignedBudget : available),
       "fraction": I18n.normalizeValueString(spent),
       "colorR": (color.r * 255.0).round() & 0xff,
       "colorG": (color.g * 255.0).round() & 0xff,

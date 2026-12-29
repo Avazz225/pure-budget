@@ -8,7 +8,8 @@ import 'package:jne_household_app/models/budget_state.dart';
 import 'package:jne_household_app/models/design_state.dart';
 import 'package:jne_household_app/services/receipt_service.dart';
 import 'package:jne_household_app/widgets_shared/buttons.dart';
-import 'package:jne_household_app/widgets_shared/dialogs/expense_dialog.dart';
+import 'package:jne_household_app/pages/quick_add.dart';
+import 'package:jne_household_app/services/text_formatter.dart';
 
 class ReceiptPage extends StatefulWidget {
   final String baseCurrency;
@@ -16,7 +17,10 @@ class ReceiptPage extends StatefulWidget {
   final DesignState designState;
   final int? overrideCatId;
   final bool closeAfterSuccess;
-  const ReceiptPage({super.key, required this.baseCurrency, required this.budgetState, required this.designState, this.overrideCatId, this.closeAfterSuccess = false});
+
+  /// Closes with the recognized amount instead of opening the entry sheet.
+  final bool returnAmount;
+  const ReceiptPage({super.key, required this.baseCurrency, required this.budgetState, required this.designState, this.overrideCatId, this.closeAfterSuccess = false, this.returnAmount = false});
 
   @override
   State<ReceiptPage> createState() => _ReceiptPageState();
@@ -39,11 +43,11 @@ class _ReceiptPageState extends State<ReceiptPage> {
   }
 
   Future<void> _initCamera() async {
-    final cameras = await availableCameras();
-    _cameraController = CameraController(cameras[0], ResolutionPreset.max);
-    _initializeControllerFuture = _cameraController!.initialize();
-
     try {
+      final cameras = await availableCameras();
+      if (!mounted) return;
+      _cameraController = CameraController(cameras[0], ResolutionPreset.max);
+      _initializeControllerFuture = _cameraController!.initialize();
       await _initializeControllerFuture;
       if (!mounted) return;
       _logger.debug("Camera init finished", tag: "scan");
@@ -54,6 +58,8 @@ class _ReceiptPageState extends State<ReceiptPage> {
       } else {
         _logger.debug("Camera init failed: $e", tag: "scan");
       }
+      // files can still be picked
+      if (mounted) setState(() => _initializeControllerFuture ??= Future.value());
     }
   }
 
@@ -64,6 +70,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
     try {
       await _initializeControllerFuture;
       final image = await _cameraController!.takePicture();
+      if (!mounted) return;
       setState(() {
         _takingPhoto = true;
         _lastCapturedImage = image;
@@ -75,23 +82,20 @@ class _ReceiptPageState extends State<ReceiptPage> {
     } catch (e) {
       _logger.error("Error taking photo: $e", tag: "scan");
     } finally {
-      setState(() => _takingPhoto = false);
+      if (mounted) setState(() => _takingPhoto = false);
     }
   }
 
   Future<void> _updateControllers(ReceiptData data) async {
-    final selectedCat = widget.overrideCatId ?? widget.budgetState.settings.selectedScanCategory;
-    _logger.debug("Read data: amount -> ${data.amount}, selectedCategoryId -> $selectedCat", tag: "scan");
-    await showExpenseDialog(
-      context: context,
-      accountId: widget.budgetState.settings.filterBudget,
-      bankAccounts: widget.budgetState.bankAccounts,
-      bankAccoutCount: widget.budgetState.bankAccounts.length,
-      defaultVal: data.amount,
-      category: widget.budgetState.rawCategories.where((c) => c.category.id == selectedCat).first.category.name,
-      categoryId: selectedCat,
-      overrideBankAccount: widget.budgetState.categories.where((c) => c.categoryId == selectedCat).first.overrideBankAccount,
-    );
+    final amount = parseAmount(data.amount);
+    _logger.debug("Read amount: ${data.amount}", tag: "scan");
+    if (!mounted) return;
+    if (widget.returnAmount) {
+      Navigator.of(context).pop(amount);
+      return;
+    }
+    final scanCategory = widget.budgetState.settings.selectedScanCategory;
+    await showQuickAdd(context, categoryId: widget.overrideCatId ?? (scanCategory == -1 ? null : scanCategory), amount: amount);
 
     if (widget.closeAfterSuccess && mounted) {
       Navigator.of(context).pop();
@@ -160,12 +164,12 @@ class _ReceiptPageState extends State<ReceiptPage> {
                         buttonBuilder(
                           context,
                           () async {
-                            final result = await FilePicker.platform.pickFiles(
+                            final result = await FilePicker.pickFile(
                               type: FileType.custom,
                               allowedExtensions: ['pdf'],
                             );
-                            if (result != null && result.files.single.path != null) {
-                              final path = result.files.single.path!;
+                            if (result?.path != null) {
+                              final path = result!.path!;
                               final data = await _service.extractFromPdf(path);
                               await _updateControllers(data);
                             }

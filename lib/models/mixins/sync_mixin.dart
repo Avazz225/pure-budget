@@ -21,59 +21,107 @@ mixin SyncMixin on ChangeNotifier {
 
   // ── Mixin implementation ──────────────────────────────────────────────────
 
+  static bool get _isDesktop => Platform.isWindows || Platform.isLinux || Platform.isMacOS;
+
+  Future<void>? _runningSync;
+
   Future<bool> initSharedDb() async {
     final status = await sharedDb.initSharedDatabase(
       settings.sharedDbUrl,
       settings.isPro,
       newConnection: true,
     );
-    if (status != sharedDbConnected && !status) {
-      sharedDbConnected = status;
-      notifyListeners();
-      return false;
-    } else {
-      sharedDbConnected = status;
-      if (!status) return false;
+    final changed = status != sharedDbConnected;
+    sharedDbConnected = status;
+    if (status) {
+      if (_isDesktop) {
+        settings.isPro = sharedDb.lastProStatus;
+        await settings.save();
+      }
+      try {
+        await reloadData();
+      } catch (e) {
+        Logger().error("Reloading after connecting failed: $e", tag: "sharedDatabase");
+      }
+      // Changes made while connecting
       syncSharedDb();
-      return true;
+    } else if (changed) {
+      notifyListeners();
     }
+    return status;
   }
 
+  /// Starts a sync. While one is running, the caller joins it; local changes
+  /// made in the meantime are transferred by an additional run.
   Future<void> syncSharedDb({bool manual = false, bool changeKey = false}) async {
-    final db = DatabaseHelper();
+    while (_runningSync != null) {
+      final running = _runningSync!;
+      await running;
+      if (!changeKey) return;
+    }
+
     if (settings.syncMode == "frequently" && !manual) {
-      final lastSync = await db.getLastSync();
+      final lastSync = await DatabaseHelper().getLastSync();
       if (lastSync.add(Duration(seconds: settings.syncFrequency)).isBefore(DateTime.now())) {
         manual = true;
       }
+      // Another call may have started a sync during the lookup.
+      if (_runningSync != null) return _runningSync;
     }
 
-    if (settings.syncMode == "instant" || manual) {
-      syncInProgress = true;
+    if (settings.syncMode != "instant" && !manual) {
       notifyListeners();
-      final result = await sharedDb.syncWithRemote(
-        settings.sharedDbUrl,
-        changeEncryptKey: changeKey,
-        isPro: settings.isPro,
-      );
-      if (result[0]) {
-        sharedDbConnected = true;
-        if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
-          settings.isPro = result[1];
-          await settings.save();
+      return;
+    }
+
+    final run = _runSync(changeKey);
+    _runningSync = run;
+    try {
+      await run;
+    } finally {
+      _runningSync = null;
+    }
+  }
+
+  Future<void> _runSync(bool changeKey) async {
+    syncInProgress = true;
+    notifyListeners();
+    try {
+      // Limited, so continuous changes cannot keep it running forever.
+      for (int run = 0; run < 3; run++) {
+        final result = await sharedDb.syncWithRemote(
+          settings.sharedDbUrl,
+          changeEncryptKey: changeKey && run == 0,
+          isPro: settings.isPro,
+        );
+        sharedDbConnected = result[0];
+        if (!result[0]) {
+          if (result[2]) {
+            Logger().warning("Device has been locked out of shared database", tag: "sharedDatabase");
+          }
+          return;
         }
-        await reloadData();
+        if (_isDesktop) settings.isPro = result[1];
+        _followChangedIds(sharedDb.lastIdChanges);
         settings.lastSync = formatForSqlite(DateTime.now());
         await settings.save();
-      } else {
-        sharedDbConnected = false;
-        if (result[2]) {
-          Logger().warning("Device has been locked out of shared database", tag: "sharedDatabase");
-        }
+        await reloadData();
+        if (settings.syncMode != "instant" || !await sharedDb.hasPendingChanges()) return;
       }
+    } catch (e) {
+      Logger().error("Reloading after the sync failed: $e", tag: "sharedDatabase");
+    } finally {
       syncInProgress = false;
+      notifyListeners();
     }
-    notifyListeners();
+  }
+
+  /// Settings that point to a row have to follow when its id was changed.
+  void _followChangedIds(Map<String, Map<int, int>> changes) {
+    final account = changes['bankaccounts']?[int.tryParse(settings.filterBudget)];
+    if (account != null) settings.filterBudget = account.toString();
+    final category = changes['categories']?[settings.selectedScanCategory];
+    if (category != null) settings.selectedScanCategory = category;
   }
 
   Future<List<Map<String, dynamic>>> getRegisteredRemoteDevices() async {

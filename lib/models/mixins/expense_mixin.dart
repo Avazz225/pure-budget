@@ -4,16 +4,13 @@ import 'package:jne_household_app/models/autoexpenses.dart';
 import 'package:jne_household_app/models/expense.dart';
 import 'package:jne_household_app/models/interval.dart';
 import 'package:jne_household_app/models/settings.dart';
-import 'package:jne_household_app/services/statistics_repository.dart';
 
-/// Expense CRUD, statistics queries, and cross-entity item moves.
+/// Expense CRUD and cross-entity item moves.
 mixin ExpenseMixin on ChangeNotifier {
   // ── State accessors ────��─────────────────────────────────��────────────────
   Settings get settings;
   List<PBInterval> get budgetRanges;
   int get range;
-  Map<String, List<Map<String, dynamic>>> get statistics;
-  set statistics(Map<String, List<Map<String, dynamic>>> v);
   List<AutoExpense> get autoExpenses;
   bool get sharedDbConnected;
   bool get syncInProgress;
@@ -26,7 +23,7 @@ mixin ExpenseMixin on ChangeNotifier {
   // ── Implementation ─────────────��──────────────────────────────────────────
 
   Future<void> saveExpense(Expense expense) async {
-    expense.save();
+    await expense.save();
     await loadRanges();
     await loadBudgets();
     notifyListeners();
@@ -34,40 +31,11 @@ mixin ExpenseMixin on ChangeNotifier {
   }
 
   Future<void> deleteExpense(Expense expense) async {
-    expense.delete();
+    await expense.delete();
     await loadRanges();
     await loadBudgets();
     notifyListeners();
     if (sharedDbConnected && !syncInProgress) syncSharedDb();
-  }
-
-  Future<void> getStatistics(String type) async {
-    if (budgetRanges.isEmpty) {
-      statistics = {"data": []};
-      return;
-    }
-    final repo = StatisticsRepository();
-    final currentRange = budgetRanges[range.clamp(0, budgetRanges.length - 1)];
-    switch (type) {
-      case "history_months":
-        statistics = {
-          "data": await repo.lastMonthsTotal(budgetRanges, settings.filterBudget),
-          "totalBudget": await repo.lastTotalBudgets(budgetRanges, settings.filterBudget),
-        };
-      case "month_by_cat":
-        statistics = {
-          "data": await repo.statisticMonthTotalByCat(currentRange, settings.filterBudget),
-        };
-      case "history_by_cat":
-        statistics = {
-          "data": await repo.lastMonthsByCat(budgetRanges, settings.filterBudget),
-          "totalBudget": await repo.lastMonthsCatBudget(budgetRanges, settings.filterBudget),
-        };
-      default: // month_total
-        statistics = {
-          "data": await repo.statisticMonthTotal(currentRange, settings.filterBudget),
-        };
-    }
   }
 
   Future<void> moveItem(
@@ -77,7 +45,10 @@ mixin ExpenseMixin on ChangeNotifier {
     } else {
       await DatabaseHelper().moveAutoExpense(id, newCatId, newAccountId);
       final match = autoExpenses.where((aExp) => aExp.id == id);
-      if (match.isNotEmpty) match.first.categoryId = newCatId;
+      if (match.isNotEmpty) {
+        match.first.categoryId = newCatId;
+        match.first.accountId = newAccountId;
+      }
     }
     await loadRanges();
     await loadBudgets();

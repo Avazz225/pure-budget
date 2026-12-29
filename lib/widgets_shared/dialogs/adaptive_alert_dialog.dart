@@ -1,8 +1,10 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:jne_household_app/design/theme.dart';
 import 'package:jne_household_app/models/design_state.dart';
 import 'package:provider/provider.dart';
 
+/// The dialog of the app, solid or translucent as set in the appearance.
 class AdaptiveAlertDialog extends StatelessWidget {
   final Widget? title;
   final Widget? content;
@@ -17,29 +19,13 @@ class AdaptiveAlertDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final designState = Provider.of<DesignState>(context);
-    if (designState.dialogSolidBackground) {
-      return AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        title: title,
-        content: content,
-        actions: actions,
-      );
-    } else {
-      return BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8), // Blur
-        child: AlertDialog(
-          backgroundColor: Theme.of(context).cardColor.withValues(alpha: .5), // halbtransparent
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: title,
-          content: content,
-          actions: actions,
-        ),
-      );
-    }
+    final solid = Provider.of<DesignState>(context).dialogSolidBackground;
+    final dialog = AlertDialog(
+      backgroundColor: solid ? null : context.pb.surface.withValues(alpha: .8),
+      title: title,
+      content: content,
+      actions: actions,
+    );
+    return solid ? dialog : BackdropFilter(filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12), child: dialog);
   }
 }

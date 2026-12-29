@@ -1,84 +1,83 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:isolate';
 import 'dart:typed_data';
+
 import 'package:encrypt/encrypt.dart';
 import 'package:jne_household_app/services/remote/auth.dart' as storage;
-import 'package:jne_household_app/logger.dart';
 
+class DecryptionException implements Exception {
+  const DecryptionException();
+  // Never carries details: they could contain parts of the key.
+  @override
+  String toString() => "The shared file could not be decrypted with this key";
+}
 
 class EncryptionHelper {
   static const _keyIdentifier = "encryption_key";
-  static final _logger = Logger();
+  static const _pendingKeyIdentifier = "encryption_key_pending";
+  static const _ivLength = 16;
 
-  // Generate a new encryption key and save it
-  static Future<void> generateKey() async {
-    final key = Key.fromSecureRandom(32); // 256-bit key
-    final keyBase64 = base64UrlEncode(key.bytes);
-    await saveKey(keyBase64);
+  /// Creates a new 256-bit key without storing it.
+  static String createKey() => base64UrlEncode(Key.fromSecureRandom(32).bytes);
+
+  static Future<void> saveKey(String value) => storage.saveKey(value, _keyIdentifier);
+
+  static Future<String> loadKey() => storage.loadKey(_keyIdentifier);
+
+  // A new key only replaces the active one after the file encrypted with it has
+  // been uploaded. Until then it is kept separately so neither can get lost.
+  static Future<void> savePendingKey(String value) => storage.saveKey(value, _pendingKeyIdentifier);
+
+  static Future<String> loadPendingKey() => storage.loadKey(_pendingKeyIdentifier);
+
+  static Future<void> promotePendingKey(String value) async {
+    await saveKey(value);
+    await clearPendingKey();
   }
 
-  static Future<void> saveKey(String value) async {
-    await storage.saveKey(value, _keyIdentifier);
+  static Future<void> clearPendingKey() => storage.deleteKey(_pendingKeyIdentifier);
+
+  /// Removes whitespace from a typed or scanned key; `null` if it is not a key.
+  static String? normalizeKey(String input) {
+    final value = input.replaceAll(RegExp(r"\s"), "");
+    return _keyBytes(value) == null ? null : value;
   }
 
-  static Future<String> loadKey() async {
-    return await storage.loadKey(_keyIdentifier);
-  }
-
-  // Decode the Base64-encoded key to a Key object
-  static Key getKeyFromBase64(String base64Key) {
-    final keyBytes = base64Url.decode(base64Key);
-    return Key(Uint8List.fromList(keyBytes));
-  }
-
-  // Decrypt a file's bytes
-  static Future<List<int>> decryptFile(Uint8List encryptedBytes, Key key) async {
-    _logger.debug(key.bytes.toString(), tag: "decrypt");
-    
-    if (encryptedBytes.length < 16) {
-      throw Exception("Invalid encrypted data: Missing IV or data segment");
-    }
-
-    // Extract the IV (first 16 bytes)
-    final ivBytes = encryptedBytes.sublist(0, 16);
-    final iv = IV(ivBytes);
-
-    // Extract the encrypted data (bytes after the IV)
-    final encryptedDataBytes = encryptedBytes.sublist(16);
-    final encryptedData = Encrypted(encryptedDataBytes);
-
-    // Decrypt using AES-CBC
-    final encrypter = Encrypter(AES(key, mode: AESMode.cbc));
+  static Uint8List? _keyBytes(String value) {
     try {
-      final decryptedBytes = encrypter.decryptBytes(encryptedData, iv: iv);
-
-      return decryptedBytes;
-    } catch (e) {
-      _logger.error("Decryption error: $e", tag: "decrypt");
-      throw Exception("Decryption failed: $e");
+      final bytes = base64Url.decode(value);
+      return bytes.length == 32 ? bytes : null;
+    } on FormatException {
+      return null;
     }
   }
 
-  static Future<bool> encryptFile(File localFile) async {
-    try {
-      final keyBase64 = await loadKey();
-      final key = getKeyFromBase64(keyBase64);
-
-      // Initialisiere Encrypter
-      final encrypter = Encrypter(AES(key, mode: AESMode.cbc));
-      final iv = IV.fromSecureRandom(16); // Initialisierungsvektor generieren
-
-      // Datei lesen und verschlüsseln
-      final fileBytes = await localFile.readAsBytes();
-      final encrypted = encrypter.encryptBytes(fileBytes, iv: iv);
-
-      // Temporäre verschlüsselte Datei erstellen
-      final encryptedFile = File('${localFile.path}.encrypted');
-      await encryptedFile.writeAsBytes([...iv.bytes, ...encrypted.bytes]);
-      return true;
-    } catch (e) {
-      _logger.error("Encryption error: $e", tag: "encrypt");
-      return false;
+  // The data format (16 byte IV followed by AES-256-CBC with PKCS7 padding) is
+  // shared with all released versions and must not change.
+  static Future<Uint8List> decrypt(Uint8List data, String key) async {
+    final keyBytes = _keyBytes(key);
+    if (keyBytes == null || data.length <= _ivLength || data.length % 16 != 0) {
+      throw const DecryptionException();
     }
+    try {
+      return await Isolate.run(() => Uint8List.fromList(
+        Encrypter(AES(Key(keyBytes), mode: AESMode.cbc)).decryptBytes(
+          Encrypted(Uint8List.sublistView(data, _ivLength)),
+          iv: IV(Uint8List.fromList(data.sublist(0, _ivLength))),
+        ),
+      ));
+    } catch (_) {
+      throw const DecryptionException();
+    }
+  }
+
+  static Future<Uint8List> encrypt(Uint8List data, String key) async {
+    final keyBytes = _keyBytes(key);
+    if (keyBytes == null) throw const DecryptionException();
+    return Isolate.run(() {
+      final iv = IV.fromSecureRandom(_ivLength);
+      final encrypted = Encrypter(AES(Key(keyBytes), mode: AESMode.cbc)).encryptBytes(data, iv: iv);
+      return (BytesBuilder(copy: false)..add(iv.bytes)..add(encrypted.bytes)).takeBytes();
+    });
   }
 }

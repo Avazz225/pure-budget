@@ -1,721 +1,684 @@
-// ignore_for_file: collection_methods_unrelated_type
-
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutter/foundation.dart';
+import 'dart:math';
+
 import 'package:jne_household_app/database_helper.dart';
-import 'package:jne_household_app/models/settings.dart';
-import 'package:jne_household_app/services/remote/auth.dart' as auth;
-import 'package:jne_household_app/services/remote/google_drive_connector.dart';
-import 'package:jne_household_app/services/remote/one_drive_connector.dart';
-import 'package:jne_household_app/services/remote/smb_server.dart';
 import 'package:jne_household_app/logger.dart';
+import 'package:jne_household_app/services/remote/auth.dart' as auth;
 import 'package:jne_household_app/shared_database/encryption_handler.dart';
-import 'package:jne_household_app/shared_database/network_handler.dart';
-// ignore: unnecessary_import
-import 'package:sqflite/sqflite.dart';  // mobile specific
-import 'package:sqflite_common_ffi/sqflite_ffi.dart'; // desktop specific
+import 'package:jne_household_app/shared_database/local_sync_store.dart';
+import 'package:jne_household_app/shared_database/remote_database_file.dart';
+import 'package:jne_household_app/shared_database/storage_backend.dart';
+import 'package:jne_household_app/services/transfers.dart';
+import 'package:jne_household_app/shared_database/sync_tables.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sqflite/sqflite.dart';
 import 'package:uuid/uuid.dart';
 
-const sharedFileName = "/pureBudgetRemoteDatabase.pbdb";
+const _lookupTimeout = Duration(seconds: 30);
+const _downloadTimeout = Duration(seconds: 120);
+const _uploadTimeout = Duration(seconds: 180);
 
 Future<bool> checkRemoteDbExists(String sharedDbFilePath) async {
   if (sharedDbFilePath == "none") return false;
-
-  if (sharedDbFilePath.startsWith("gdrive://")) {
-    return await GoogleDriveConnector().checkExistence(sharedDbFilePath, sharedFileName);
-  } else if (sharedDbFilePath.startsWith("onedrive://")) {
-    return await OneDriveConnector().checkExistence(sharedDbFilePath, sharedFileName);
-  } else if (sharedDbFilePath.startsWith("smb://")) {
-    return await SMBServer().checkExistence(sharedDbFilePath, sharedFileName);
-  } else {
-    final remoteDbFile = File(sharedDbFilePath + sharedFileName);
-    return await remoteDbFile.exists();
-  }
+  return resolveStorageBackend(sharedDbFilePath).exists(sharedDbFilePath).timeout(_lookupTimeout);
 }
 
+class DeviceBlockedException implements Exception {
+  final Map<String, dynamic> device;
+  const DeviceBlockedException(this.device);
+  @override
+  String toString() => "This device has been blocked";
+}
+
+/// Result of a key check, see [SharedDatabase.verifyKey].
+enum KeyCheck { valid, wrongKey, unreachable }
+
 class SharedDatabase {
+  static const _maxAttempts = 5;
+
+  /// Only one operation at a time may work with the shared file.
+  static Future<void> _queue = Future.value();
+
   final DatabaseHelper localDb;
-  late final File tempRemoteDbCopyFile;
-  final int remoteDbVersion = 9;
+  final StorageBackendResolver _backendFor;
   final _logger = Logger();
-  int totalChanges = 0;
+  Directory? _tempDir;
 
-  SharedDatabase(this.localDb);
+  /// Set when only the user can restore the access by signing in again.
+  bool signInRequired = false;
 
-  
-  Future<void> _createTables(Database db) async {
-    await db.execute('CREATE TABLE expenses(id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT, amount REAL, accountId INTEGER DEFAULT -1, categoryId INTEGER, description TEXT, auto INTEGER DEFAULT 0, autoId INTEGER DEFAULT -1)');
-    await db.execute('CREATE TABLE categories(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, color TEXT, position INTEGER)');
-    await db.execute('CREATE TABLE autoexpenses (id INTEGER PRIMARY KEY AUTOINCREMENT, amount REAL, accountId INTEGER DEFAULT -1, categoryId INTEGER, description TEXT, bookingPrinciple TEXT, bookingDay INTEGER, principleMode TEXT DEFAULT "monthly", receiverAccountId DEFAULT -1, moneyFlow INTEGER DEFAULT 0, ratePayment INTEGER DEFAULT 0, rateCount INTEGER, firstRateAmount REAL, lastRateAmount REAL)');
-    await db.execute('CREATE TABLE bankaccounts (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, balance REAL, income REAL, description TEXT, budgetResetPrinciple TEXT, budgetResetDay INTEGER, lastSavingRun TEXT DEFAULT "none", isCreditCard INTEGER DEFAULT 0, refillsFrom INTEGER DEFAULT -1, refillPrincipleMode TEXT DEFAULT "monthly")');
-    await db.execute('CREATE TABLE categoryBudgets(id INTEGER PRIMARY KEY AUTOINCREMENT, categoryId INTEGER, accountId INTEGER, budget REAL, overrideBankAccount INTEGER DEFAULT null)');
-    await db.execute('CREATE TABLE editLog (id INTEGER PRIMARY KEY AUTOINCREMENT, affectedTable TEXT, affectedId INTEGER, type TEXT, sharedBatchId INTEGER DEFAULT -1)');
-    await db.execute('CREATE TABLE registeredDevices (id TEXT PRIMARY KEY, deviceMetadata TEXT, isPro INTEGER DEFAULT 0, blocked INTEGER DEFAULT 0)');
-    await db.execute('CREATE TABLE creditCardRefills (id INTEGER PRIMARY KEY AUTOINCREMENT, accountId INTEGER, creditAccountId INTEGER, amount REAL, date TEXT, categoryId INTEGER)');
-    await db.execute('CREATE TABLE intervals (id INTEGER PRIMARY KEY, start TEXT, end TEXT, accountId INTEGER)');
-    await db.execute('CREATE TABLE realizedCategoryBudgets (id INTEGER PRIMARY KEY, intervalId INTEGER, accountId INTEGER, categoryId INTEGER, budget REAL, overrideBankAccount INTEGER DEFAULT null)');
-    await db.execute('CREATE TABLE realizedBankaccounts (id INTEGER PRIMARY KEY, intervalId INTEGER, accountId INTEGER, balance REAL, income REAL)');
-    await db.execute('CREATE TABLE realizedAutoexpenses (id INTEGER PRIMARY KEY, intervalId INTEGER, autoexpenseId INTEGER, expenseId INTEGER)');
-  }
+  /// Pro status determined by the last successful operation.
+  bool lastProStatus = false;
 
-  Future<void> _upgradeTables(Database db, int oldVersion, int newVersion) async {
-    if (oldVersion < 2) {
-      await db.execute('CREATE TABLE registeredDevices (id TEXT PRIMARY KEY, deviceMetadata TEXT, isPro INTEGER DEFAULT 0, blocked INTEGER DEFAULT 0)');
-    }
-    if (oldVersion < 3) {
-      await db.execute("DROP TABLE IF EXISTS registeredDevices");
-      await db.execute('CREATE TABLE registeredDevices (id TEXT PRIMARY KEY, deviceMetadata TEXT, isPro INTEGER DEFAULT 0, blocked INTEGER DEFAULT 0)');
-    }
-    if (oldVersion < 4) {
-      await db.execute('''ALTER TABLE autoexpenses ADD COLUMN ratePayment INTEGER DEFAULT 0''');
-      await db.execute('''ALTER TABLE autoexpenses ADD COLUMN rateCount INTEGER''');
-      await db.execute('''ALTER TABLE autoexpenses ADD COLUMN firstRateAmount REAL''');
-      await db.execute('''ALTER TABLE autoexpenses ADD COLUMN lastRateAmount REAL''');
-    }
-    if (oldVersion < 5) {
-      await db.execute('ALTER TABLE bankaccounts ADD COLUMN isCreditCard INTEGER DEFAULT 0');
-      await db.execute('ALTER TABLE bankaccounts ADD COLUMN refillsFrom INTEGER DEFAULT -1');
-      await db.execute('ALTER TABLE bankaccounts ADD COLUMN refillPrincipleMode TEXT DEFAULT "monthly"');
-    }
-    if (oldVersion < 6) {
-      await db.execute('CREATE TABLE creditCardRefills (id INTEGER PRIMARY KEY AUTOINCREMENT, accountId INTEGER, creditAccountId INTEGER, amount REAL, date TEXT)');
-    }
-    if( oldVersion < 7) {
-      await db.execute('ALTER TABLE creditCardRefills ADD COLUMN categoryId INTEGER');
-    }
-    if (oldVersion < 8) {
-      await db.execute('ALTER TABLE categoryBudgets ADD COLUMN overrideBankAccount INTEGER DEFAULT null');
-    }
-    if (oldVersion < 9) {
-      await db.execute('CREATE TABLE intervals (id INTEGER PRIMARY KEY, start TEXT, end TEXT, accountId INTEGER)');
-      await db.execute('CREATE TABLE realizedCategoryBudgets (id INTEGER PRIMARY KEY, intervalId INTEGER, accountId INTEGER, categoryId INTEGER, budget REAL, overrideBankAccount INTEGER DEFAULT null)');
-      await db.execute('CREATE TABLE realizedBankaccounts (id INTEGER PRIMARY KEY, intervalId INTEGER, accountId INTEGER, balance REAL, income REAL)');
-      await db.execute('CREATE TABLE realizedAutoexpenses (id INTEGER PRIMARY KEY, intervalId INTEGER, autoexpenseId INTEGER, expenseId INTEGER)');
-    }
-    if (newVersion != oldVersion) {
-      _logger.debug("Updated shared database from $oldVersion to $newVersion");
-    }
-  }
+  /// Ids changed by the last sync: table -> old id -> new id.
+  Map<String, Map<int, int>> lastIdChanges = {};
+
+  SharedDatabase(this.localDb, {StorageBackendResolver backendFor = resolveStorageBackend, Directory? tempDir})
+      : _backendFor = backendFor, _tempDir = tempDir;
 
   Future<void> initialize() async {
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS){
-      final tempDir = await getApplicationSupportDirectory();
-      tempRemoteDbCopyFile = File('${tempDir.path}/temp_remote_db.sqlite');
-    } else {
-      final tempDir = await getTemporaryDirectory();
-      tempRemoteDbCopyFile = File('${tempDir.path}/temp_remote_db.sqlite');
-    }
+    _tempDir ??= (Platform.isWindows || Platform.isLinux || Platform.isMacOS)
+        ? await getApplicationSupportDirectory()
+        : await getTemporaryDirectory();
   }
 
-  Future<bool> initSharedDatabase(sharedDbFilePath, isPro, {newConnection = false}) async {
+  Future<T> _exclusive<T>(Future<T> Function() action) {
+    final result = _queue.then((_) async {
+      await initialize();
+      await RemoteDatabaseFile.cleanUp(_tempDir!);
+      return action();
+    });
+    _queue = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  void _logFailure(Object error) {
+    signInRequired = error is SignInRequiredException;
+    // The exceptions used here never contain keys or tokens.
+    _logger.warning("Shared database: $error", tag: "sharedDatabase");
+  }
+
+  // ── Connecting ────────────────────────────────────────────────────────────
+
+  Future<bool> initSharedDatabase(String sharedDbFilePath, bool isPro, {bool newConnection = false}) async {
     if (sharedDbFilePath == "none") return false;
-
-    try {
-      final remoteDbExists = await checkRemoteDbExists(sharedDbFilePath);
-      if (!remoteDbExists) {
-        await EncryptionHelper.generateKey();
-        // init new database
-        final newRemoteDb = await openDatabase(
-          tempRemoteDbCopyFile.absolute.path, 
-          version: remoteDbVersion, 
-          onCreate: (db, version) async {
-            await _createTables(db);
-          },
-          onUpgrade: (db, oldVersion, newVersion) async {
-            await _upgradeTables(db, oldVersion, newVersion);
-          }
-        );
-
-        // insert local database into remote db
-        await _initialDbSync(await localDb.database, newRemoteDb, true);
-        await _registerDevice(newRemoteDb, isPro);
-        await newRemoteDb.close();
-
-        // upload database to directory
-        await uploadFile(sharedDbFilePath, tempRemoteDbCopyFile);
-
-        _logger.debug("Initialized and uploaded new shared database", tag: "sharedDatabase");
-        
-        tempRemoteDbCopyFile.deleteSync();
+    if (!newConnection && await _backendExists(sharedDbFilePath)) {
+      return (await syncWithRemote(sharedDbFilePath, isPro: isPro))[0];
+    }
+    return _exclusive(() async {
+      try {
+        final backend = _backendFor(sharedDbFilePath);
+        if (await backend.exists(sharedDbFilePath).timeout(_lookupTimeout)) {
+          await _join(backend, sharedDbFilePath, isPro);
+        } else {
+          await _create(backend, sharedDbFilePath, isPro);
+        }
+        signInRequired = false;
         return true;
-      } else {
-        // Download existing remote database for upgrade check
-        bool success = await downloadFile(sharedDbFilePath, tempRemoteDbCopyFile);
-        if (!success) {
-          throw Exception("DB download failed.");
-        }
-
-        Settings settings = await localDb.getSettings();
-        if (newConnection) {
-          await localDb.resetDatabase(true);
-          settings.lastProcessedBatchId = -1;
-        }
-
-        List result = await syncWithRemote(sharedDbFilePath, initial: true, isPro: isPro);
-        settings.isPro = result[1];
-        await settings.save();
-
-        return result[0];
+      } catch (e) {
+        _logFailure(e);
+        return false;
       }
-    } catch (e) {
-      _logger.info("Could not reach shared database: $e", tag: "sharedDatabase");
-      return false;
-    }
+    });
   }
 
-  Future<List<dynamic>> _registerDevice(Database remoteDatabase, bool isPro) async {
-    // returns: success, newly registered
+  Future<bool> _backendExists(String path) async {
     try {
-      Map<String, dynamic> metadataRaw = {
-        "platform": Platform.operatingSystem,
-        "version": Platform.operatingSystemVersion,
-      };
-      String metadata = jsonEncode(metadataRaw);
-
-      String uuid = await auth.loadKey("pureBudgetDeviceId");
-
-      if (uuid == "") { 
-        uuid = const Uuid().v4();
-        await auth.saveKey(uuid, "pureBudgetDeviceId");
-      }
-
-      _logger.debug("Registering device with id $uuid", tag: "sharedDatabase");
-      _logger.debug(metadata, tag: "sharedDatabase");
-      
-      List<Map<String, dynamic>> device = await remoteDatabase.query("registeredDevices", where: "id = ?", whereArgs: [uuid]);
-      _logger.debug(device.toString(), tag: "sharedDatabase");
-
-      if (device.isEmpty) {
-        _logger.debug("-> initial registration", tag: "sharedDatabase");
-        await remoteDatabase.insert(
-        "registeredDevices", 
-          {
-            "id": uuid,
-            "deviceMetadata": metadata,
-            "isPro": (isPro && (Platform.isAndroid || Platform.isIOS)) ? "1" : "0"
-          },
-          conflictAlgorithm: ConflictAlgorithm.ignore
-        );
-        return [true, true];
-      } else if (device[0]['blocked'] == 1) {
-        return [false, {
-            "id": uuid,
-            "deviceMetadata": metadata,
-            "isPro": (isPro && (Platform.isAndroid || Platform.isIOS)) ? "1" : "0",
-            "blocked": 1
-          }];
-      } else {
-        _logger.debug("-> updating device registration", tag: "sharedDatabase");
-        Map<String, dynamic> oldMetadata = jsonDecode(device[0]['deviceMetadata']);
-
-        if (oldMetadata.containsKey("customname")) {
-          metadataRaw['customname'] = oldMetadata['customname'];
-          metadata = jsonEncode(metadataRaw);
-        }
-
-        Map<String, dynamic> updateData = {
-          "deviceMetadata": metadata,
-          'isPro': (isPro && (Platform.isAndroid || Platform.isIOS)) ? 1 : 0
-        };
-
-        await remoteDatabase.update(
-          "registeredDevices", 
-          updateData,
-          where: "id = ?",
-          whereArgs: [uuid]
-        );
-        return [true, false];
-      }
-    } catch (e) {
-      _logger.error("Could not register device: $e", tag: "sharedDatabase");
-      throw Exception("Device register failed");
+      return await _backendFor(path).exists(path).timeout(_lookupTimeout);
+    } catch (_) {
+      return true; // Unknown: never create a new file because of an error.
     }
   }
+
+  Future<void> _create(StorageBackend backend, String path, bool isPro) async {
+    final store = LocalSyncStore(await localDb.database);
+    final data = await store.startFresh(path);
+    final batchId = DateTime.now().millisecondsSinceEpoch;
+
+    final remote = await RemoteDatabaseFile.create(_tempDir!);
+    try {
+      await remote.db.transaction((txn) async {
+        for (final table in syncedTables) {
+          final columns = await LocalSyncStore.columnsOf(txn, table);
+          final batch = txn.batch();
+          for (final row in data[table] ?? const <Row>[]) {
+            batch.insert(table, _only(columns, row));
+            batch.insert('editLog', {'affectedTable': table, 'affectedId': row['id'], 'type': 'insert', 'sharedBatchId': batchId});
+          }
+          await batch.commit(noResult: true);
+        }
+      });
+      await _registerDevice(remote.db, isPro);
+      lastProStatus = await _readProStatus(remote.db, isPro);
+      final cursor = await _readCursor(remote.db);
+
+      final key = EncryptionHelper.createKey();
+      await EncryptionHelper.savePendingKey(key);
+      final encrypted = await EncryptionHelper.encrypt(await remote.closeAndRead(), key);
+      await backend.upload(path, encrypted, expectedRevision: null).timeout(_uploadTimeout);
+      await EncryptionHelper.promotePendingKey(key);
+      await store.markReconciled(cursor);
+    } finally {
+      await remote.dispose();
+    }
+  }
+
+  /// Replaces the local data by the shared data, once that is known to be
+  /// complete and the device is registered.
+  Future<void> _join(StorageBackend backend, String path, bool isPro) => _retryOnConflict(() async {
+    final file = await _open(backend, path);
+    try {
+      final registered = await _registerDevice(file.remote.db, isPro);
+      final store = LocalSyncStore(await localDb.database);
+      final data = {for (final table in syncedTables) table: await file.remote.db.query(table)};
+      final cursor = await _readCursor(file.remote.db);
+      lastProStatus = await _readProStatus(file.remote.db, isPro);
+
+      await store.backup();
+      if (registered) await _upload(backend, path, file);
+      await store.replaceAll(path, cursor, data);
+    } finally {
+      await file.remote.dispose();
+    }
+  });
+
+  // ── File access ───────────────────────────────────────────────────────────
+
+  Future<_OpenFile> _open(StorageBackend backend, String path) async {
+    final file = await backend.download(path).timeout(_downloadTimeout);
+    final activeKey = await EncryptionHelper.loadKey();
+    try {
+      return _OpenFile(await _decrypt(file, activeKey), file.revision, activeKey);
+    } on Exception catch (e) {
+      if (e is! DecryptionException && e is! InvalidRemoteDatabaseException) rethrow;
+      // A key change may have reached the storage without being confirmed.
+      final pendingKey = await EncryptionHelper.loadPendingKey();
+      if (pendingKey.isEmpty) rethrow;
+      final RemoteDatabaseFile remote;
+      try {
+        remote = await _decrypt(file, pendingKey);
+      } on Exception {
+        throw e;
+      }
+      await EncryptionHelper.promotePendingKey(pendingKey);
+      return _OpenFile(remote, file.revision, pendingKey);
+    }
+  }
+
+  Future<RemoteDatabaseFile> _decrypt(RemoteFile file, String key) async =>
+      RemoteDatabaseFile.open(_tempDir!, await EncryptionHelper.decrypt(file.bytes, key));
+
+  Future<void> _upload(StorageBackend backend, String path, _OpenFile file, {String? key}) async {
+    final encrypted = await EncryptionHelper.encrypt(await file.remote.closeAndRead(), key ?? file.key);
+    await backend.upload(path, encrypted, expectedRevision: file.revision).timeout(_uploadTimeout);
+  }
+
+  Future<T> _retryOnConflict<T>(Future<T> Function() action) async {
+    for (int attempt = 1; ; attempt++) {
+      try {
+        return await action();
+      } on RemoteChangedException {
+        if (attempt >= _maxAttempts) rethrow;
+        _logger.debug("Shared file changed meanwhile, starting over", tag: "sharedDatabase");
+        await Future.delayed(Duration(milliseconds: 100 * attempt + Random().nextInt(200)));
+      }
+    }
+  }
+
+  /// Checks a key against the shared file before it replaces the current one.
+  Future<KeyCheck> verifyKey(String sharedDbFilePath, String key) => _exclusive(() async {
+    try {
+      final file = await _backendFor(sharedDbFilePath).download(sharedDbFilePath).timeout(_downloadTimeout);
+      await (await _decrypt(file, key)).dispose();
+      return KeyCheck.valid;
+    } on DecryptionException {
+      return KeyCheck.wrongKey;
+    } on InvalidRemoteDatabaseException {
+      return KeyCheck.wrongKey;
+    } catch (e) {
+      _logFailure(e);
+      return KeyCheck.unreachable;
+    }
+  });
+
+  // ── Devices ───────────────────────────────────────────────────────────────
+
+  static bool get _isMobile => Platform.isAndroid || Platform.isIOS;
+
+  Future<bool> _readProStatus(Database remote, bool isPro) async {
+    final devices = await remote.query("registeredDevices", where: "isPro = ? and blocked = ?", whereArgs: [1, 0], limit: 1);
+    return devices.isNotEmpty || (_isMobile && isPro);
+  }
+
+  /// Returns whether the registration changed.
+  Future<bool> _registerDevice(Database remote, bool isPro) async {
+    final metadata = <String, dynamic>{
+      "platform": Platform.operatingSystem,
+      "version": Platform.operatingSystemVersion,
+    };
+    final proValue = (isPro && _isMobile) ? 1 : 0;
+
+    String uuid = await auth.loadKey("pureBudgetDeviceId");
+    if (uuid == "") {
+      uuid = const Uuid().v4();
+      await auth.saveKey(uuid, "pureBudgetDeviceId");
+    }
+
+    final devices = await remote.query("registeredDevices", where: "id = ?", whereArgs: [uuid]);
+    if (devices.isEmpty) {
+      await remote.insert("registeredDevices", {"id": uuid, "deviceMetadata": jsonEncode(metadata), "isPro": proValue});
+      return true;
+    }
+
+    final device = devices.first;
+    if (device['blocked'] == 1) throw DeviceBlockedException(device);
+
+    Object? customName;
+    try {
+      customName = jsonDecode(device['deviceMetadata'] as String)['customname'];
+    } catch (_) {
+      // Unreadable metadata is replaced.
+    }
+    if (customName != null) metadata['customname'] = customName;
+    final values = {"deviceMetadata": jsonEncode(metadata), "isPro": proValue};
+    if (sameContent(values, device)) return false;
+    await remote.update("registeredDevices", values, where: "id = ?", whereArgs: [uuid]);
+    return true;
+  }
+
+  Future<List<Map<String, dynamic>>> getRegisteredDevices(String sharedDbFilePath) => _exclusive(() async {
+    try {
+      final file = await _open(_backendFor(sharedDbFilePath), sharedDbFilePath);
+      try {
+        await _registerDevice(file.remote.db, false);
+        return await file.remote.db.query("registeredDevices");
+      } finally {
+        await file.remote.dispose();
+      }
+    } on DeviceBlockedException catch (e) {
+      return [e.device];
+    } catch (e) {
+      _logFailure(e);
+      return [];
+    }
+  });
+
+  Future<void> _updateDevice(String path, String uuid, Map<String, Object?> values) => _exclusive(() => _retryOnConflict(() async {
+    final backend = _backendFor(path);
+    final file = await _open(backend, path);
+    try {
+      await file.remote.db.update("registeredDevices", values, where: "id = ?", whereArgs: [uuid]);
+      await _upload(backend, path, file);
+    } finally {
+      await file.remote.dispose();
+    }
+  }));
 
   Future<bool> updateRegisteredDeviceMetadata(String sharedDbFilePath, String uuid, Map<String, dynamic> metadata) async {
     try {
-      // Download existing remote database for upgrade check
-      bool success = await downloadFile(sharedDbFilePath, tempRemoteDbCopyFile);
-      if (!success) {
-        throw Exception("DB download failed.");
-      }
-
-      final remoteDb = await openDatabase(
-        tempRemoteDbCopyFile.absolute.path,
-        readOnly: false,
-        version: remoteDbVersion,
-        onUpgrade: (db, oldVersion, newVersion) async {
-          await _upgradeTables(db, oldVersion, newVersion);
-        }
-      );
-
-      remoteDb.update("registeredDevices", {"deviceMetadata": jsonEncode(metadata)}, where: "id = ?", whereArgs: [uuid]);
-      remoteDb.close();
-  
-      await uploadFile(sharedDbFilePath, tempRemoteDbCopyFile);
-      tempRemoteDbCopyFile.deleteSync();
-      
+      await _updateDevice(sharedDbFilePath, uuid, {"deviceMetadata": jsonEncode(metadata)});
       return true;
     } catch (e) {
-      _logger.info("Could not reach shared database: $e", tag: "sharedDatabase");
+      _logFailure(e);
       return false;
-    }
-  }
-
-  Future<void> _initialDbSync(Database localDatabase, Database remoteDatabase, bool localToRemote) async {
-    List<String> tables = ['expenses', 'categories', 'autoexpenses', 'bankaccounts', 'categoryBudgets', 'intervals', 'realizedCategoryBudgets', 'realizedBankaccounts', 'realizedAutoexpenses'];
-    final batchId = DateTime.now().millisecondsSinceEpoch;
-    List<Map<String, dynamic>> results;
-
-    for (String table in tables) {
-      if (localToRemote) {
-        results = await localDatabase.query(table);
-      } else {
-        results = await remoteDatabase.query(table);
-      }
-
-      if (localToRemote) {
-        await remoteDatabase.transaction((txn) async {
-          for (Map<String, dynamic> entry in results) {
-            txn.insert(table, entry, conflictAlgorithm: ConflictAlgorithm.replace);
-            txn.insert("editLog", {"affectedTable": table, "affectedId": entry['id'], "type": "insert", "sharedBatchId": batchId});
-          }
-        });
-      } else {
-        await localDatabase.transaction((txn) async {
-          for (Map<String, dynamic> entry in results) {
-            _logger.debug("Processing entry: $entry", tag: "initialSync");
-            txn.insert(table, entry, conflictAlgorithm: ConflictAlgorithm.replace);
-          }
-        });
-      }
-    }
-
-    localDatabase.update("settings", {"lastProcessedBatchId": batchId});
-  }
-
-  Future<List<Map<String, dynamic>>> getRegisteredDevices(sharedDbFilePath) async {
-    try {
-      bool success = await downloadFile(sharedDbFilePath, tempRemoteDbCopyFile);
-      if (!success) {
-        throw Exception("downloadFail");
-      }
-
-      final remoteDb = await openDatabase(
-        tempRemoteDbCopyFile.absolute.path,
-        readOnly: false,
-        version: remoteDbVersion,
-        onUpgrade: (db, oldVersion, newVersion) async {
-          await _upgradeTables(db, oldVersion, newVersion);
-        }
-      );
-
-      List<dynamic> res = await _registerDevice(remoteDb, false);
-      bool banned = !res[0];
-      if (banned) {
-        return [res[1]];
-      }
-
-      List<Map<String, dynamic>> result = await remoteDb.query("registeredDevices");
-      await remoteDb.close();
-      tempRemoteDbCopyFile.deleteSync();
-
-      return result;
-    } catch (e) {
-      _logger.warning("Read error: $e", tag: "sharedDatabase");
-      return [];
     }
   }
 
   Future<bool> changeBlockStatus(String sharedDbFilePath, int newStatus, String uuid) async {
-    bool success = await downloadFile(sharedDbFilePath, tempRemoteDbCopyFile);
-    if (!success) {
-      throw Exception("downloadFail");
-    }
-
-    final remoteDb = await openDatabase(
-      tempRemoteDbCopyFile.absolute.path,
-      readOnly: false,
-      version: remoteDbVersion,
-      onUpgrade: (db, oldVersion, newVersion) async {
-        await _upgradeTables(db, oldVersion, newVersion);
-      }
-    );
-
-    await remoteDb.update("registeredDevices", {"blocked": newStatus}, where: "id = ?", whereArgs: [uuid]);
-    await remoteDb.close();
-    await uploadFile(sharedDbFilePath, tempRemoteDbCopyFile);
-    tempRemoteDbCopyFile.deleteSync();
-
+    await _updateDevice(sharedDbFilePath, uuid, {"blocked": newStatus});
     return true;
   }
 
-  Future<List<bool>> syncWithRemote(sharedDbFilePath, {initial = false, isPro = false, changeEncryptKey = false}) async {
-    // returns: successful, proStatusinDB, lockedOut
+  // ── Synchronization ───────────────────────────────────────────────────────
 
-    // no path for shared database
+  /// Whether there are local changes which are not part of the shared file yet.
+  Future<bool> hasPendingChanges() async => LocalSyncStore(await localDb.database).hasPendingChanges();
+
+  /// Date of the copy made before the first comparison, null without one.
+  Future<DateTime?> get backupDate async => LocalSyncStore(await localDb.database).backupDate;
+
+  /// Restores that copy; see [LocalSyncStore.restoreBackup].
+  Future<void> restoreBackup() => _exclusive(() async => LocalSyncStore(await localDb.database).restoreBackup());
+
+  /// Returns: successful, pro status in the shared database, locked out.
+  Future<List<bool>> syncWithRemote(String sharedDbFilePath, {bool isPro = false, bool changeEncryptKey = false}) async {
     if (sharedDbFilePath == "none") return [false, false, false];
 
-    totalChanges = 0;
-    try {
-      // download database file
-      bool success = await downloadFile(sharedDbFilePath, tempRemoteDbCopyFile);
-      // if failed raise exception
-      if (!success) {
-        throw Exception("downloadFail");
-      }
-
-      // open database connection
-      final remoteDb = await openDatabase(
-        tempRemoteDbCopyFile.absolute.path,
-        readOnly: false,
-        version: remoteDbVersion,
-        onUpgrade: (db, oldVersion, newVersion) async {
-          await _upgradeTables(db, oldVersion, newVersion);
-        }
-      );
-
-      // re-register device, return false if device is blocked and abort
-      List<dynamic> registerResult = (await _registerDevice(remoteDb, isPro));
-      bool banned = !registerResult[0];
-
-      if (banned) {
-        await remoteDb.close();
-        tempRemoteDbCopyFile.deleteSync();
-        throw Exception("lockedOut");
-      } else if (registerResult[1]) {
-        totalChanges++;
-      }
-
-      final localDatabase = await localDb.database;
-      final settings = await localDatabase.query('settings',
-        columns: ['lastProcessedBatchId'],
-        limit: 1
-      );
-      final lastBatchId = settings.isNotEmpty ? (settings.first['lastProcessedBatchId']) as int : -1;
-
-      // handle realized* and intervals separately
-      totalChanges += await _handleRealizedAndIntervals(remoteDb, lastBatchId);
-
-      // push local changes to remote database (important so no id conflict occur)
-      await _pushChangesToRemote(remoteDb);
-      // pull remote changes to local
-      bool hasPro = await _pullChangesFromRemote(remoteDb, lastBatchId);
-      await remoteDb.close();
-
-      // generate new encryption key if requested
-      if (changeEncryptKey) {
-        await EncryptionHelper.generateKey();
-      }
-
-      // upload remote db file to remote path
-      if (totalChanges > 0 || changeEncryptKey) {
-        await uploadFile(sharedDbFilePath, tempRemoteDbCopyFile);
-      } else{
-        _logger.debug("Skipping upload no upstream changes.", tag: "sharedDatabase");
-      }
-
-      // delete local copy
-      if (!kDebugMode) {
-        tempRemoteDbCopyFile.deleteSync();
-      }
-
-      return [true, (hasPro || ((Platform.isAndroid || Platform.isIOS && isPro)))];
-    } catch (e) {
-      _logger.debug("Sync error: $e", tag: "sharedDatabase");
-      if (e == "lockedOut") {
+    return _exclusive(() async {
+      lastIdChanges = {};
+      try {
+        final newKey = changeEncryptKey ? EncryptionHelper.createKey() : null;
+        await _retryOnConflict(() => _sync(sharedDbFilePath, isPro, newKey));
+        signInRequired = false;
+        return [true, lastProStatus, false];
+      } on DeviceBlockedException {
         return [false, false, true];
+      } catch (e) {
+        _logFailure(e);
+        return [false, false, false];
       }
-      return [false, false, false];
-    }
+    });
   }
 
-  Future<int> _handleRealizedAndIntervals(Database remoteDb, int lastBatchId) async {
-    final localDatabase = await localDb.database;
-    if (!await tempRemoteDbCopyFile.exists()) {
-      throw Exception("Shared database file does not exist: ${tempRemoteDbCopyFile.path}");
-    }
-
+  Future<void> _sync(String path, bool isPro, String? newKey) async {
+    final backend = _backendFor(path);
+    final file = await _open(backend, path);
     try {
-      // get all relevant changes from remote and local which require handling
-      final List<Map<String, dynamic>> relevantLocalChanges = await localDatabase.rawQuery(
-        "SELECT * FROM editLog WHERE affectedTable IN ('realizedBankaccounts', 'realizedCategoryBudgets', 'realizedAutoexpenses', 'intervals') AND sharedBatchId = -1"
-      );
+      final remote = file.remote.db;
+      final registered = await _registerDevice(remote, isPro);
+      final store = LocalSyncStore(await localDb.database);
+      await store.prepare(path);
+      await store.recoverInterrupted(remote);
 
-      // process local changes (only inserts need special treatment)
-      for (final Map<String, dynamic> change in relevantLocalChanges) {
-        final batchId = DateTime.now().millisecondsSinceEpoch;
+      // Without a valid position in the log everything is compared once.
+      final cursor = await store.cursor;
+      final full = cursor == null || !await _isCursorValid(remote, cursor);
+      if (cursor == null) await store.backup();
 
-        if (change['type'] == "insert") {
-          // query for similar entry in remoteDB
-          _logger.debug("Found blocking change of type INSERT. Checking...", tag:"sharedDatabase");
+      final lost = await store.requeueLostBatches(remote);
+      if (lost > 0) _logger.info("Transferring $lost overwritten changes again", tag: "sharedDatabase");
 
-          Map<String, dynamic> result = (await localDatabase.query(change['affectedTable'], where: "id = ?", whereArgs: [change['affectedId']])).first;
-          Map<String, dynamic> localEntry = {...result};
-          final localEntryKeys = localEntry.keys;
-          final keysToRemove = ['id', 'end', 'balance', 'income', 'expenseId', 'budget', 'overrideBankAccount', 'balance', 'income'];
-
-          for (final toRm in keysToRemove) {
-            if (localEntryKeys.contains(toRm)) {
-              localEntry.remove(toRm);
-            }
-          }
-          
-          List<String> where = [];
-          List whereArgs = [];
-          for (final key in localEntry.keys) {
-            where.add("$key = ?");
-            whereArgs.add(localEntry[key]);
-          }
-          final remoteEntry = await remoteDb.query(change['affectedTable'], where: where.join(" AND "), whereArgs: whereArgs);
-
-          // if has entry: remove local entry
-          if (remoteEntry.isNotEmpty){
-            _logger.debug("Found similar remote entry. Deleting local entry.", tag:"sharedDatabase");
-            localDb.genericDelete(change['affectedTable'], change['id']);
-            // update sharedBatchId
-            await localDatabase.update('editLog', {'sharedBatchId': batchId}, where: 'id = ?', whereArgs: [change['id']]);
-          } else {
-            _logger.debug("Didnt find similar change. Sheduling local change for push", tag:"sharedDatabase");
-          }
+      final logged = await _LoggedIds.read(remote);
+      if (full) {
+        final known = {...logged.keys};
+        for (final table in syncedTables) {
+          known.addAll((await remote.query(table, columns: ['id'])).map((row) => (table, row['id'] as int)));
         }
-      }
-    } catch (e) {
-      _logger.error("Error during handling realized and intervals: $e", tag: "sharedDatabase");
-      rethrow;
-    }
-
-    _logger.debug("Finished realized and intervals changes", tag: "sharedDatabase");
-
-    return 1;
-  }
-
-  Future<void> _pushChangesToRemote(Database remoteDb) async {
-    final localDatabase = await localDb.database;
-
-    if (!await tempRemoteDbCopyFile.exists()) {
-      throw Exception("Shared database file does not exist: ${tempRemoteDbCopyFile.path}");
-    }
-
-
-    try {
-      List<Map<String, dynamic>> changes = await localDatabase.rawQuery(
-        'SELECT * FROM editLog WHERE sharedBatchId = -1'
-      );
-
-      _logger.debug("Upstream pushing changes, total: ${changes.length}", tag: "sharedDatabase");
-      
-      totalChanges += changes.length;
-
-      if (changes.isEmpty) {
-        return;
+        await store.queueUnknownRows(known);
       }
 
-      
-      final batchId = DateTime.now().millisecondsSinceEpoch;
-      List<Map<String, dynamic>> changedIds = [];
-      await remoteDb.transaction((txn) async {
-        for (Map<String, dynamic> change in changes) {
-          try {
-            final table = change['affectedTable'] as String;
+      final snapshot = await store.snapshot();
+      final push = _Push(remote, logged, snapshot, _nextBatchId(await _maxBatchId(remote), await store.lastBatchId));
+      final plan = await push.run(await localDb.database);
 
-            final type = change['type'];
-            int id = change['affectedId'];
+      final changes = await _readChanges(remote, full ? null : int.parse(cursor.split('|').first), push.touched);
+      final newCursor = await _readCursor(remote);
+      lastProStatus = await _readProStatus(remote, isPro);
 
-            if (type == 'insert') {
-              List<Map<String, dynamic>> immutableData = await localDatabase.query(table, where: 'id = ?', whereArgs: [id]);
-              List<Map<String, dynamic>> data = List.from(
-                  immutableData.map((map) => Map<String, dynamic>.from(map))
-              );
-              
-              if (data.first.keys.contains("sharedBatchId")) {
-                data.first.remove("sharedBatchId");
-              }
-
-              if (data.isNotEmpty) {
-                final entry = Map<String, dynamic>.from(data.first)..remove("id");
-                final newId = await txn.insert(table, entry);
-                if (newId != id) {
-                  changedIds.add({"table": table, "oldId": id, "newId": newId});
-                  id = newId;
-                }
-              }
-            } else if (type == 'update') {
-              List<Map<String, dynamic>> immutableData = await localDatabase.query(table, where: 'id = ?', whereArgs: [id]);
-              List<Map<String, dynamic>> data = List.from(
-                  immutableData.map((map) => Map<String, dynamic>.from(map))
-              );
-
-              if (data.first.keys.contains("sharedBatchId")) {
-                data.first.remove("sharedBatchId");
-              }
-
-              if (data.isNotEmpty) {
-                await txn.update(table, data.first, where: 'id = ?', whereArgs: [id]);
-              }
-            } else if (type == 'delete') {
-              await txn.delete(table, where: 'id = ?', whereArgs: [id]);
-            }
-
-            await localDatabase.update('editLog', {'sharedBatchId': batchId}, where: 'id = ?', whereArgs: [change['id']]);
-            Map<String, dynamic> mutableChange = Map<String, dynamic>.from(change);
-            mutableChange['sharedBatchId'] = batchId;
-            mutableChange['affectedId'] = id;
-            mutableChange.remove('id');
-            
-            await txn.insert("editLog", mutableChange);
-          } catch (e) {
-          _logger.error("Error during push of change $change: $e", tag: "sharedDatabase");
-        }
-
-          // change local IDs from last (highest ID) to first to prevent ID conflicts
-          if (changedIds.isNotEmpty) {
-            for (Map<String, dynamic> change in changedIds.reversed) {
-              try {
-                await localDatabase.update(change['table'], {'id': change['newId']}, where: 'id = ?', whereArgs: [change['oldId']]);
-                await localDatabase.update("editLog", {'affectedId': change['newId']}, where: 'affectedId = ? AND affectedTable = ?', whereArgs: [change['oldId'], change['table']]);
-              } catch (e) {
-                _logger.error("Error updating local IDs during push: $e", tag: "sharedDatabase");
-              }
-            }
-          }
-        }
-      });
-    } catch (e) {
-      _logger.error("Error during push of changes: $e", tag: "sharedDatabase");
-      rethrow;
+      if (plan.hasPushes || registered || newKey != null) {
+        if (plan.hasPushes) await store.rememberPending(plan);
+        if (newKey != null) await EncryptionHelper.savePendingKey(newKey);
+        await _upload(backend, path, file, key: newKey);
+        if (newKey != null) await EncryptionHelper.promotePendingKey(newKey);
+      } else {
+        _logger.debug("Skipping upload, no upstream changes.", tag: "sharedDatabase");
+      }
+      lastIdChanges = await store.apply(plan, changes: changes, knownMaxIds: snapshot.maxIds, cursor: newCursor);
+    } finally {
+      await file.remote.dispose();
     }
   }
 
-  Future<bool> _pullChangesFromRemote(Database remoteDb, int lastBatchId) async {
-    // Get the last processed batch ID
-    Database localDatabase = await localDb.database;
-  
-    try {
-      // Fetch changes from remote database
-      final immutableChanges = await remoteDb.rawQuery(
-        'SELECT * FROM editLog WHERE sharedBatchId > ?',
-        [lastBatchId]
-      );
+  /// Batch ids always grow, even if the clock of this device is slow. The random
+  /// step keeps them distinct from those of other devices in the same situation.
+  static int _nextBatchId(int remoteMax, int localMax) =>
+      max(DateTime.now().millisecondsSinceEpoch, max(remoteMax, localMax) + 1 + Random().nextInt(500));
 
-      _logger.debug("Downstream pulling changes, total: ${immutableChanges.length}", tag: "sharedDatabase");
-      
+  static Future<int> _maxBatchId(Database remote) async =>
+      (await remote.rawQuery('SELECT MAX(sharedBatchId) AS batchId FROM editLog')).first['batchId'] as int? ?? -1;
 
-      if (immutableChanges.isNotEmpty) {
-        List<Map<String, dynamic>> changes = _reduceImmutableChanges(immutableChanges);
+  // The position in the log is its last row including the content, which reveals
+  // whether the file has been replaced by one with a different history.
+  static String _describe(Row row) => "${row['id']}|${row['sharedBatchId']}|${row['affectedTable']}|${row['affectedId']}|${row['type']}";
 
-        if (kDebugMode) {
-          for (final entry in changes) {
-            _logger.debug("Processing: $entry", tag: "sharedDatabase");
-          }
-        }
-        
-        _logger.debug("Downstream pulling changes, cleaned: ${changes.length}", tag: "sharedDatabase");
+  static Future<String> _readCursor(Database remote) async =>
+      _describe((await remote.query('editLog', orderBy: 'id DESC', limit: 1)).first);
 
-        // Apply changes to local database
-        await localDatabase.transaction((txn) async {
-          for (final change in changes) {
-            final table = change['affectedTable'] as String;
-            try {
-              final type = change['type'];
-              final id = change['affectedId'];
-
-              if (type == 'insert') {
-                final immutableData = await remoteDb.query(table, where: 'id = ?', whereArgs: [id]);
-                List<Map<String, dynamic>> data = List.from(
-                  immutableData.map((map) => Map<String, dynamic>.from(map))
-                );
-                if (data.first.keys.contains("sharedBatchId")) {
-                  data.first.remove("sharedBatchId");
-                }
-                if (data.isNotEmpty) {
-                  await txn.insert(table, data.first, conflictAlgorithm: ConflictAlgorithm.replace);
-                }
-              } else if (type == 'update') {
-                final immutableData = await remoteDb.query(table, where: 'id = ?', whereArgs: [id]);
-                List<Map<String, dynamic>> data = List.from(
-                    immutableData.map((map) => Map<String, dynamic>.from(map))
-                );
-
-                if (data.first.keys.contains("sharedBatchId")) {
-                  data.first.remove("sharedBatchId");
-                }
-                if (data.isNotEmpty) {
-                  await txn.update(table, data.first, where: 'id = ?', whereArgs: [id]);
-                }
-              } else if (type == 'delete') {
-                await txn.delete(table, where: 'id = ?', whereArgs: [id]);
-              }
-            } catch (e) {
-              _logger.error("Could not pull change ${change['affectedTable']}-${change['affectedId']}: $e", tag: "sharedDatabase");
-            }
-          }
-          
-          int newBatchId;
-          // Update lastProcessedBatchId
-          if (changes.isEmpty) {
-            newBatchId = DateTime.now().millisecondsSinceEpoch;
-          } else if (changes.length == 1) {
-            newBatchId = changes.first['sharedBatchId'] as int;
-          } else {
-            newBatchId = changes.map((e) => e['sharedBatchId'] as int).reduce((a, b) => a > b ? a : b);
-          }
-
-          _logger.info("New last changed batchId is $newBatchId", tag: "sharedDatabase");
-
-          await txn.update(
-            'settings',
-            {'lastProcessedBatchId': newBatchId},
-            where: 'id = 1',
-          );
-          // Cleanup editLog
-          await txn.delete(
-            "editLog",
-            where: "sharedBatchId <= ?",
-            whereArgs: [newBatchId]
-          );
-        });
-      }
-
-      List devices = await remoteDb.query("registeredDevices", where: "isPro = ? and blocked = ?", whereArgs: [1, 0]);
-      bool hasPro = devices.isNotEmpty;
-      return hasPro;
-    } catch (e) {
-      _logger.error("Could not pull changes: $e", tag: "sharedDatabase");
-      return false;
-    }
+  static Future<bool> _isCursorValid(Database remote, String cursor) async {
+    final rows = await remote.query('editLog', where: 'id = ?', whereArgs: [int.parse(cursor.split('|').first)]);
+    return rows.isNotEmpty && _describe(rows.first) == cursor;
   }
 
-  List<Map<String, dynamic>> _reduceImmutableChanges(
-    List<Map<String, dynamic>> immutableChanges) {
-    final Map<String, List<Map<String, dynamic>>> groupedChanges = {};
-
-    for (var change in immutableChanges) {
-      final key = '${change['affectedTable']}_${change['affectedId']}';
-      groupedChanges.putIfAbsent(key, () => []).add(change);
+  /// Collects the final state of everything that was logged after [afterId]
+  /// (`null`: of the whole file) and of the rows in [touched].
+  static Future<RemoteChanges> _readChanges(Database remote, int? afterId, Set<RowKey> touched) async {
+    final rows = <RowKey, Row>{};
+    final deleted = <RowKey>{};
+    final entries = await remote.query(
+      'editLog',
+      distinct: true,
+      columns: ['affectedTable', 'affectedId'],
+      where: afterId == null ? null : 'id > ?',
+      whereArgs: afterId == null ? null : [afterId],
+    );
+    for (final table in syncedTables) {
+      final ids = {
+        for (final e in entries) if (e['affectedTable'] == table && e['affectedId'] is int) e['affectedId'] as int,
+        for (final key in touched) if (key.$1 == table) key.$2,
+      };
+      if (ids.isEmpty && afterId != null) continue;
+      final found = await LocalSyncStore.readRows(remote, table, afterId == null ? null : ids);
+      for (final row in found.entries) {
+        rows[(table, row.key)] = row.value;
+      }
+      deleted.addAll(ids.where((id) => !found.containsKey(id)).map((id) => (table, id)));
     }
+    return RemoteChanges(rows, deleted);
+  }
+}
 
-    final reducedChanges = <Map<String, dynamic>>[];
-    for (var entry in groupedChanges.entries) {
-      final changes = entry.value;
-      final types = changes.map((change) => change['type']).toSet();
+Row _only(Set<String> columns, Row row) => {for (final e in row.entries) if (columns.contains(e.key)) e.key: e.value};
 
-      if (types.containsAll(['insert', 'delete']) ||
-          types.containsAll(['update', 'delete']) ||
-          types.containsAll(['insert', 'update', 'delete'])) {
+class _OpenFile {
+  final RemoteDatabaseFile remote;
+  final String revision;
+  final String key;
+  const _OpenFile(this.remote, this.revision, this.key);
+}
+
+/// All ids that ever appeared in the log of the shared file. They are never
+/// used for a different row again.
+class _LoggedIds {
+  final Set<RowKey> keys;
+  final Map<String, int> maxIds;
+  const _LoggedIds(this.keys, this.maxIds);
+
+  static Future<_LoggedIds> read(Database remote) async {
+    final keys = <RowKey>{};
+    final maxIds = <String, int>{};
+    for (final e in await remote.query('editLog', distinct: true, columns: ['affectedTable', 'affectedId'])) {
+      final table = e['affectedTable'];
+      final id = e['affectedId'];
+      if (id is! int || !syncedTables.contains(table)) continue;
+      keys.add((table as String, id));
+      maxIds[table] = max(maxIds[table] ?? 0, id);
+    }
+    return _LoggedIds(keys, maxIds);
+  }
+}
+
+/// Writes the local changes into the opened shared database.
+class _Push {
+  final Database remote;
+  final _LoggedIds logged;
+  final LocalSnapshot snapshot;
+  final int batchId;
+
+  final Map<String, Map<int, int>> _idMap = {};
+  final List<SyncOperation> _operations = [];
+
+  /// Remote rows whose state has to be taken over regardless of the log.
+  final Set<RowKey> touched = {};
+
+  _Push(this.remote, this.logged, this.snapshot, this.batchId);
+
+  Future<SyncPlan> run(Database local) async {
+    // Reduce the log to one operation per row. What counts is whether the row
+    // still exists; the log only tells whether the others know it.
+    final types = <RowKey, List<String>>{};
+    for (final entry in snapshot.log) {
+      if (!syncedTables.contains(entry['affectedTable'])) continue;
+      types.putIfAbsent((entry['affectedTable'] as String, entry['affectedId'] as int), () => []).add(entry['type'] as String);
+    }
+    final inserts = <String, List<Row>>{for (final table in syncedTables) table: []};
+    final updates = <RowKey, Row>{};
+    final deletes = <RowKey>[];
+    for (final MapEntry(:key, value: entries) in types.entries) {
+      final row = snapshot.rows[key];
+      final isNew = entries.contains('insert');
+      if (key.$2 < 0) {
+        // The "unassigned" rows exist everywhere: only their content changes.
+        if (row != null) updates[key] = row;
         continue;
       }
-
-      if (types.containsAll(['insert', 'update'])) {
-        reducedChanges.addAll(
-            changes.where((change) => change['type'] != 'update'));
+      // The id was used for a second row after the first one had been deleted.
+      if (isNew ? entries.first == 'delete' : row == null) deletes.add(key);
+      if (row == null) continue;
+      if (isNew) {
+        inserts[key.$1]!.add(row);
       } else {
-        reducedChanges.addAll(changes);
+        updates[key] = row;
       }
     }
-    reducedChanges.sort((a, b) => a['id'].compareTo(b['id']));
-    return reducedChanges;
+
+    await remote.transaction((txn) async {
+      for (final key in deletes) {
+        if (await txn.delete(key.$1, where: 'id = ?', whereArgs: [key.$2]) == 0) continue;
+        _operations.add(SyncOperation(key.$1, 'delete', key.$2, key.$2));
+      }
+
+      // Rows missing remotely: deleted by another device, or never arrived.
+      final existing = <String, Set<int>>{
+        for (final table in syncedTables)
+          table: (await LocalSyncStore.readRows(txn, table, updates.keys.where((k) => k.$1 == table).map((k) => k.$2))).keys.toSet(),
+      };
+      for (final key in updates.keys.toList()) {
+        if (existing[key.$1]!.contains(key.$2)) continue;
+        final row = updates.remove(key)!;
+        if (key.$2 < 0) continue;
+        if (logged.keys.contains(key)) {
+          touched.add(key);
+        } else {
+          inserts[key.$1]!.add(row);
+        }
+      }
+
+      for (final table in syncedTables) {
+        await _insertRows(txn, local, table, inserts[table]!);
+      }
+      for (final MapEntry(:key, value: row) in updates.entries) {
+        final columns = await _columns(txn, key.$1);
+        await txn.update(key.$1, _only(columns, _withNewReferences(key.$1, row)), where: 'id = ?', whereArgs: [key.$2]);
+        _operations.add(SyncOperation(key.$1, 'update', key.$2, key.$2, row: row));
+      }
+
+      await _removeOrphans(txn);
+
+      final batch = txn.batch();
+      for (final op in _operations.where((op) => op.isPushed)) {
+        batch.insert('editLog', {'affectedTable': op.table, 'affectedId': op.newId, 'type': op.type, 'sharedBatchId': batchId});
+      }
+      await batch.commit(noResult: true);
+    });
+    return SyncPlan(batchId, snapshot.log, _operations);
+  }
+
+  /// Options and rules of a deleted category go with it, also when an older
+  /// version deleted it, which does not know them.
+  Future<void> _removeOrphans(Transaction txn) async {
+    if ((await txn.query('categories', limit: 1)).isEmpty) return;
+    for (final table in addedTables) {
+      const condition = 'categoryId NOT IN (SELECT id FROM categories)';
+      for (final row in await txn.query(table, columns: ['id'], where: condition)) {
+        final id = row['id'] as int;
+        await txn.delete(table, where: 'id = ?', whereArgs: [id]);
+        touched.add((table, id));
+        _operations.add(SyncOperation(table, 'delete', id, id));
+      }
+    }
+  }
+
+  final Map<String, Set<String>> _columnCache = {};
+  Future<Set<String>> _columns(DatabaseExecutor txn, String table) async =>
+      _columnCache[table] ??= await LocalSyncStore.columnsOf(txn, table);
+
+  Row _withNewReferences(String table, Row row) {
+    final result = {...row};
+    for (final MapEntry(key: column, value: parent) in (syncedReferences[table] ?? const <String, String>{}).entries) {
+      result[column] = _idMap[parent]?[result[column]] ?? result[column];
+    }
+    return result;
+  }
+
+  Future<void> _insertRows(Transaction txn, Database local, String table, List<Row> rows) async {
+    if (rows.isEmpty) return;
+    rows.sort((a, b) => (a['id'] as int).compareTo(b['id'] as int));
+    final map = _idMap[table] = {};
+    final columns = await _columns(txn, table);
+    final sameIds = await LocalSyncStore.readRows(txn, table, rows.map((r) => r['id'] as int));
+    int next = [await _maxUsedId(txn, table), logged.maxIds[table] ?? 0].reduce(max) + 1;
+
+    final added = <Row>[];
+    final claimed = <int>{};
+    final assigned = <int>{};
+    for (final row in rows) {
+      final id = row['id'] as int;
+      final candidate = _withNewReferences(table, row);
+      // Already transferred (e.g. the upload succeeded without confirmation).
+      final same = sameIds[id];
+      final alreadySent = same != null && sameContent(_only(columns, candidate), same);
+      int? target = alreadySent ? id : null;
+      target ??= await _findCounterpart(txn, local, table, candidate, claimed);
+      if (target != null) {
+        claimed.add(target);
+        if (target != id) map[id] = target;
+        if (lastWriteWins.contains(table) && !alreadySent) {
+          await txn.update(table, {..._only(columns, candidate), 'id': target}, where: 'id = ?', whereArgs: [target]);
+          _operations.add(SyncOperation(table, 'insert', id, target, row: row, replacesRemote: true));
+          continue;
+        }
+        touched.add((table, target));
+        _operations.add(SyncOperation(table, 'insert', id, target, row: row, merged: true));
+        continue;
+      }
+      // An id the shared file has never seen is kept: another device may hold
+      // the same row, if its original upload was overwritten.
+      final isFree = same == null && !logged.keys.contains((table, id)) && !assigned.contains(id);
+      final newId = isFree ? id : next;
+      assigned.add(newId);
+      next = max(next, newId + 1);
+      if (newId != id) map[id] = newId;
+      added.add(row);
+      _operations.add(SyncOperation(table, 'insert', id, newId, row: row));
+    }
+
+    // Only now all ids are known, also for references within the table.
+    final batch = txn.batch();
+    for (final row in added) {
+      batch.insert(table, {..._only(columns, _withNewReferences(table, row)), 'id': map[row['id']] ?? row['id']});
+    }
+    await batch.commit(noResult: true);
+  }
+
+  static Future<int> _maxUsedId(Transaction txn, String table) async {
+    final used = (await txn.rawQuery('SELECT MAX(id) AS maxId FROM $table')).first['maxId'] as int? ?? 0;
+    final sequence = await txn.query('sqlite_sequence', where: 'name = ?', whereArgs: [table]);
+    return sequence.isEmpty ? used : max(used, sequence.first['seq'] as int);
+  }
+
+  /// Finds the row another device already created for the same purpose.
+  Future<int?> _findCounterpart(Transaction txn, Database local, String table, Row row, Set<int> claimed) async {
+    final List<Map<String, Object?>> found;
+    if (naturalKeys.containsKey(table)) {
+      final key = naturalKeys[table]!;
+      found = await txn.query(table, columns: ['id'], where: key.map((c) => '$c = ?').join(' AND '), whereArgs: [for (final c in key) row[c]], orderBy: 'id');
+    } else if (table == 'expenses' && row['auto'] == 1 && (row['autoId'] as int? ?? -1) > 0) {
+      // A recurring expense both devices booked on their own. If this device
+      // knows the other one, the new booking was made on purpose.
+      found = [
+        for (final e in await txn.query(
+          table,
+          columns: ['id'],
+          where: 'auto = 1 AND autoId = ? AND date = ? AND accountId = ?',
+          whereArgs: [row['autoId'], row['date'], row['accountId']],
+          orderBy: 'id',
+        ))
+          if (!await _isKnownLocally(local, table, e['id'] as int)) e,
+      ];
+    } else if (table == 'expenses' && row['autoId'] == settlementId) {
+      // Both devices settled the same credit card. Several cards may be settled
+      // on one day, so the most similar entry comes first.
+      found = await txn.query(
+        table,
+        columns: ['id'],
+        where: 'autoId = ? AND date = ? AND accountId = ? AND categoryId = ?',
+        whereArgs: [settlementId, row['date'], row['accountId'], row['categoryId']],
+        orderBy: "description = '${(row['description'] as String? ?? '').replaceAll("'", "''")}' DESC, ABS(amount - ${(row['amount'] as num?)?.toDouble() ?? 0.0}), id",
+      );
+    } else {
+      return null;
+    }
+    for (final e in found) {
+      if (!claimed.contains(e['id'])) return e['id'] as int;
+    }
+    return null;
+  }
+
+  Future<bool> _isKnownLocally(Database local, String table, int id) async {
+    final isOwnNewRow = snapshot.log.any((e) => e['affectedTable'] == table && e['affectedId'] == id && e['type'] == 'insert');
+    if (isOwnNewRow) return false;
+    return (await local.query(table, columns: ['id'], where: 'id = ?', whereArgs: [id])).isNotEmpty;
   }
 }

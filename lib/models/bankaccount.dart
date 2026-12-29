@@ -4,6 +4,7 @@ import 'package:jne_household_app/models/interval.dart';
 import 'package:jne_household_app/models/realized_bankaccounts.dart';
 import 'package:jne_household_app/models/realized_category_budgets.dart';
 import 'package:jne_household_app/models/reset_principles.dart';
+import 'package:sqflite/sqflite.dart';
 
 class BankAccount {
   int? id;
@@ -50,15 +51,14 @@ class BankAccount {
     };
   }
 
-  Future<void> save() async {
+  Future<void> save({DatabaseExecutor? dbObj}) => DatabaseHelper().transaction((dbObj) async {
     final values = toMap();
-    final dbObj = await DatabaseHelper().database;
     if (id == null) {
       id = await DatabaseHelper().genericInsert("bankaccounts", values, dbObj: dbObj);
-      final PBInterval currentInterval = getDateRangeForPrinciple({"principle": budgetResetPrinciple, "day": budgetResetDay}, id!);
+      final PBInterval currentInterval = getCurrentRange({"principle": budgetResetPrinciple, "day": budgetResetDay}, id!);
       await currentInterval.save(dbObj: dbObj);
 
-      final List<CategoryPlain> cats = await DatabaseHelper().getCategoriesPlain();
+      final List<CategoryPlain> cats = await DatabaseHelper().getCategoriesPlain(dbObj: dbObj);
       for (CategoryPlain c in cats) {
         final newRCB = RealizedCategoryBudgets({
           'intervalId': currentInterval.id!,
@@ -72,8 +72,11 @@ class BankAccount {
       await DatabaseHelper().genericUpdate("bankaccounts", values, dbObj: dbObj);
       
       // update current interval
-      final PBInterval currentInterval = await DatabaseHelper().getIntervals(dbObj: dbObj, onlyFirst: true, filter: "accountId = ?", filterArgs: [id], order: "id DESC");
-      currentInterval.end = getDateRangeForPrinciple({"principle": budgetResetPrinciple, "day": budgetResetDay}, id!).end;
+      final PBInterval currentRange = getCurrentRange({"principle": budgetResetPrinciple, "day": budgetResetDay}, id!);
+      final List<PBInterval> existing = await DatabaseHelper().getIntervals(dbObj: dbObj, limit: 1, filter: "accountId = ?", filterArgs: [id], order: "id DESC");
+      // a newly added account has no interval yet
+      final PBInterval currentInterval = existing.isEmpty ? currentRange : existing.first;
+      currentInterval.end = currentRange.end;
       await currentInterval.save(dbObj: dbObj);
 
       // update latest realized bankaccount
@@ -83,7 +86,8 @@ class BankAccount {
         filter: 'accountId = ? and intervalId = ?',
         filterArgs: [id, currentInterval.id],
         order: 'intervalId DESC',
-        limit: 1
+        limit: 1,
+        dbObj: dbObj
       );
 
       if (result.isNotEmpty) {
@@ -96,7 +100,8 @@ class BankAccount {
           filter: "accountId = ?",
           filterArgs: [id],
           order: "id DESC",
-          limit: 1
+          limit: 1,
+          dbObj: dbObj
         )).first['id'];
         rba = RealizedBankaccounts({
           'intervalId': currentIntervalId,
@@ -107,7 +112,7 @@ class BankAccount {
       }
       await rba.save(dbObj: dbObj);
     }
-  }
+  }, dbObj: dbObj);
 
   Future<void> delete() async {
     await DatabaseHelper().genericDelete("bankaccounts", id!);

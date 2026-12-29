@@ -1,4 +1,5 @@
 import 'package:jne_household_app/database_helper.dart';
+import 'package:sqflite/sqflite.dart';
 
 class CategoryPlain {
   int? id;
@@ -25,12 +26,12 @@ class CategoryPlain {
     };
   }
 
-  Future<void> save() async {
+  Future<void> save({DatabaseExecutor? dbObj}) async {
     final values = toMap();
     if (id == null) {
-      id = await DatabaseHelper().genericInsert("categories", values);
+      id = await DatabaseHelper().genericInsert("categories", values, dbObj: dbObj);
     } else {
-      await DatabaseHelper().genericUpdate("categories", values);
+      await DatabaseHelper().genericUpdate("categories", values, dbObj: dbObj);
     }
   }
 

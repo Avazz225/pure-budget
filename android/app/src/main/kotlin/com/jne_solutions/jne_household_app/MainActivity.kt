@@ -1,18 +1,25 @@
 package com.jne_solutions.jne_household_app
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterFragmentActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.renderer.FlutterUiDisplayListener
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity: FlutterFragmentActivity() {
 
     private val CHANNEL = "com.jne_solutions/uri"
 
+    /** Category of a widget tap that is waiting for the first frame of the app. */
+    private var pendingCategory: String? = null
+    private var channel: MethodChannel? = null
+    private var uiVisible = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        handleIntent(intent)
+        // a recreated activity gets its old intent again
+        if (savedInstanceState == null) handleIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -20,17 +27,32 @@ class MainActivity: FlutterFragmentActivity() {
         handleIntent(intent)
     }
 
-    private fun handleIntent(intent: Intent) {
-        val data: Uri? = intent.data
-        data?.let { uri ->
-            if (uri.host == "addExpense") {
-                val categoryId = uri.getQueryParameter("categoryId")
-                categoryId?.let {
-                    flutterEngine?.dartExecutor?.binaryMessenger?.let { messenger ->
-                        MethodChannel(messenger, CHANNEL).invokeMethod("addExpense", it)
-                    }
-                }
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+        flutterEngine.renderer.addIsDisplayingFlutterUiListener(object : FlutterUiDisplayListener {
+            override fun onFlutterUiDisplayed() {
+                uiVisible = true
+                deliver()
             }
-        }
+
+            override fun onFlutterUiNoLongerDisplayed() {
+                uiVisible = false
+            }
+        })
+    }
+
+    private fun handleIntent(intent: Intent) {
+        val uri = intent.data ?: return
+        if (uri.host != "addExpense") return
+        pendingCategory = uri.getQueryParameter("categoryId") ?: return
+        deliver()
+    }
+
+    private fun deliver() {
+        val category = pendingCategory ?: return
+        if (!uiVisible) return
+        pendingCategory = null
+        channel?.invokeMethod("addExpense", category)
     }
 }

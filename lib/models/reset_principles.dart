@@ -14,7 +14,7 @@ DateTime nthBusinessDay(int year, int month, [int dayCount = 1]) {
       businessDays++;
     }
     if (businessDays < dayCount) {
-      currentDate = currentDate.add(const Duration(days: 1));
+      currentDate = DateTime(currentDate.year, currentDate.month, currentDate.day + 1);
     }
   }
   return currentDate;
@@ -36,7 +36,7 @@ DateTime nthLastBusinessDay(int year, int month, [int dayCount = 1]) {
       businessDays++;
     }
     if (businessDays < dayCount) {
-      currentDate = currentDate.subtract(const Duration(days: 1));
+      currentDate = DateTime(currentDate.year, currentDate.month, currentDate.day - 1);
     }
   }
   return currentDate;
@@ -54,48 +54,11 @@ DateTime nthLastDay(int year, int month, [int dayCount = 1]) {
     throw ArgumentError("Der Wert für 'dayCount' muss mindestens 1 sein.");
   }
   
-  DateTime lastDay = (month == 12) ? DateTime(year + 1, 1, 0) : DateTime(year, month + 1, 0);
-  return lastDay.subtract(Duration(days: dayCount - 1));
+  return DateTime(year, month + 1, 1 - dayCount);
 }
 
 bool isSameDay(DateTime d1, DateTime d2) {
   return d1.year == d2.year && d1.month == d2.month && d1.day == d2.day;
-}
-
-PBInterval getDateRangeForCreditCard(Map<String, dynamic> resetInfo, int accountId, {PBInterval? rangeToMeet, bool lastMonth=false}) {
-  DateTime today = DateTime.now();
-  int i = 1;
-
-  if (rangeToMeet != null) {
-      while (!dateInRange(rangeToMeet, today)) {
-        today = today.subtract(Duration(days: i));
-        i++;
-      }
-  }
-
-  
-  PBInterval adapt = getDateRangeForPrinciple(resetInfo, accountId, year: today.year, month: today.month, now: today);
-
-  if (dateInRange(adapt, today)) {
-    if (lastMonth) {
-      DateTime targetDay = subtractMonths(today, 1);
-      return getDateRangeForPrinciple(resetInfo, accountId, year: today.year, month: today.month, now: targetDay);
-    }
-    return adapt;
-  } else if (dateBeforeRange(today, adapt.end)) {
-    if (lastMonth) {
-      DateTime targetDay = subtractMonths(today, 2);
-      return getDateRangeForPrinciple(resetInfo, accountId, year: today.year, month: today.month, now: targetDay);
-    }
-    DateTime targetDay = subtractMonths(today, 1);
-    return getDateRangeForPrinciple(resetInfo, accountId, year: today.year, month: today.month, now: targetDay);
-  } else {
-    if (lastMonth) {
-      return adapt;
-    }
-    DateTime targetDay = subtractMonths(today, -1);
-    return getDateRangeForPrinciple(resetInfo, accountId, year: today.year, month: today.month, now: targetDay);
-  }
 }
 
 DateTime getCreditCardStartDayLastMonth(Map<String, dynamic> resetInfo, int accountId) {
@@ -202,6 +165,21 @@ PBInterval getDateRangeForPrinciple(Map<String, dynamic> resetInfo, int accountI
     default:
       throw ArgumentError("Ungültiges Prinzip: $principle");
   }
+}
+
+/// The interval that is running at [now], for creating or updating the current
+/// interval of an account.
+///
+/// For the principles that count from the end of the month,
+/// [getDateRangeForPrinciple] still returns the interval that ended at midnight
+/// when called on the reset day itself. In that case the following one is used.
+PBInterval getCurrentRange(Map<String, dynamic> resetInfo, int accountId, {DateTime? now}) {
+  final today = now ?? DateTime.now();
+  final range = getDateRangeForPrinciple(resetInfo, accountId, now: today);
+  if (today.isBefore(range.end)) return range;
+
+  final next = DateTime(range.end.year, range.end.month, range.end.day + 1);
+  return getDateRangeForPrinciple(resetInfo, accountId, now: next);
 }
 
 DateTime getDateForPrinciple(String principle, int day, int targetYear, int targetMonth) {

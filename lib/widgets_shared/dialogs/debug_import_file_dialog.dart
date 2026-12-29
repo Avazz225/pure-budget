@@ -39,9 +39,8 @@ void showDummyImportDialog(BuildContext context, BudgetState budgetState) {
                   final dialogNavigator = Navigator.of(dialogContext);
                   final messenger = ScaffoldMessenger.of(context);
 
-                  if (await BackupManager.importDataFromFile(path: path)) {
+                  if (await budgetState.importBackup(path: path) == ImportResult.success) {
                     await budgetState.updateLanguage(code);
-                    await budgetState.reloadData();
                     logger.debug("Loaded data from $path", tag:"dummyImport");
                     dialogNavigator.pop();
                   } else {

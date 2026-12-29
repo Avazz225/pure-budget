@@ -12,6 +12,10 @@ class Expense {
   late bool auto;
   late int autoId;
 
+  /// Whether the list this comes from contains the same money already, as a
+  /// purchase or on another account.
+  late final bool repeated;
+
   Expense(Map<String, dynamic> values) {
     if (values.keys.contains("id")) {
       id = values['id'] as int;
@@ -23,6 +27,7 @@ class Expense {
     date = DateTime.parse(values['date']);
     amount = values['amount'] is double ? values['amount'] : double.tryParse(values['amount'] ?? "0.0") ?? 0.0;
     auto = values['auto'] == 1 || values['auto'] == "1";
+    repeated = values['repeated'] == 1;
     autoId = values['autoId'] is int ? values['autoId'] : int.tryParse(values['autoId'] ?? "-1") ?? -1;
   }
 
@@ -39,7 +44,7 @@ class Expense {
     };
   }
 
-  Future<void> save({Database? dbObj}) async {
+  Future<void> save({DatabaseExecutor? dbObj}) async {
     final db = dbObj ?? await DatabaseHelper().database;
     final values = toMap();
     if (id == null) {
@@ -50,7 +55,7 @@ class Expense {
     }
   }
 
-  Future<void> delete({Database? dbObj}) async {
+  Future<void> delete({DatabaseExecutor? dbObj}) async {
     await DatabaseHelper().genericDelete("expenses", id!, dbObj: dbObj);
   }
 }
