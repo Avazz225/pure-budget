@@ -254,10 +254,6 @@ void main() {
       await save(tester, device, "5_planning");
 
       await shell(page: ShellPage.bookings);
-      if (wide) {
-        await tester.tap(find.text(name("Wocheneinkauf")).first);
-        await _settle(tester);
-      }
       await save(tester, device, "6_bookings");
 
       await shell(page: ShellPage.accounts);
