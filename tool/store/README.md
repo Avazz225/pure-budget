@@ -28,7 +28,8 @@ images to `build/store/windows`. Both are generated and not committed.
     bundle exec fastlane backup                    # always first
     bundle exec fastlane listing                   # images:false, version:47 during a staged release
     bundle exec fastlane internal                  # symbols:/path/native-debug-symbols.zip
+    bundle exec fastlane launch                    # version, texts and images together, to all users
     bundle exec fastlane production rollout:0.1    # then 0.5 and 1.0
 
-`listing`, `internal` and `production` only validate. `real:true` sends the
+`listing`, `internal`, `launch` and `production` only validate. `real:true` sends the
 changes after a confirmation.

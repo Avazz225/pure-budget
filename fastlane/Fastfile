@@ -82,6 +82,26 @@ platform :android do
     )
   end
 
+  desc "Texts, images and the tested version to all users in one submission. Check run unless real:true"
+  lane :launch do |options|
+    check_metadata
+    UI.user_error!("Run the backup lane first") if Dir[File.join(ROOT, "releases", "store_backup", "*")].empty?
+    languages = Dir.children(METADATA).sort
+    incomplete = languages.reject do |language|
+      images = File.join(METADATA, language, "images")
+      File.file?(File.join(images, "featureGraphic.png")) &&
+        %w[phone sevenInch tenInch].all? { |device| Dir[File.join(images, "#{device}Screenshots", "*.png")].size == 8 }
+    end
+    UI.user_error!("Images missing: #{incomplete.join(', ')}") if incomplete.any?
+    upload_to_play_store(
+      track: "internal", track_promote_to: "production", version_code: VERSION_CODE,
+      metadata_path: METADATA,
+      skip_upload_apk: true, skip_upload_aab: true,
+      sync_image_upload: true,
+      validate_only: dry_run?(options, "#{VERSION_NAME}+#{VERSION_CODE} to all users, texts and images (#{languages.join(', ')})")
+    )
+  end
+
   desc "Staged production release, rollout:0.1, 0.5 or 1.0. Check run unless real:true"
   lane :production do |options|
     rollout = options[:rollout].to_f
