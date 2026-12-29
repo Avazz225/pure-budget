@@ -31,6 +31,9 @@ def colors(name: str) -> dict:
 
 
 def wrap(draw, text, font, width) -> list:
+    if "，" in text and draw.textlength(text, font=font) > width:
+        head, tail = text.split("，", 1)
+        return [head + "，", tail]
     # languages without spaces break between characters
     parts = text.split(" ") if " " in text else list(text)
     joint = " " if " " in text else ""

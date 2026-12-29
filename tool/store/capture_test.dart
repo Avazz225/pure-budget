@@ -29,10 +29,13 @@ const _devices = {
   "windows": (Size(1331, 620), TargetPlatform.windows),
 };
 
+/// Statistics that end below the chart, before the amounts of the categories.
+const _chartOnly = 804.0;
+
 /// Heights of single motifs, so that lists end with a whole row and the button
 /// does not cut an amount. The width follows from the shape above.
 const _heights = {
-  "phone": {"stats": 862.0, "bookings": 880.0, "accounts": 776.0},
+  "phone": {"stats": _chartOnly, "bookings": 983.0, "accounts": 776.0},
   "seven": {"overview": 1000.0, "import": 1000.0, "stats": 1040.0, "planning": 967.0, "bookings": 983.0, "accounts": 781.0},
   "wide": {"stats": 730.0, "planning": 680.0, "bookings": 661.0, "accounts": 642.0},
 };
@@ -166,6 +169,15 @@ void main() {
       }
     }
     await tester.pump();
+    // A long category name gets smaller instead of ending in dots.
+    for (final text in tester.renderObjectList<RenderParagraph>(find.byType(RichText))) {
+      for (int i = 0; i < 6 && text.didExceedMaxLines; i++) {
+        if (text.text case TextSpan(:final style?, text: final content?) when style.fontSize != null) {
+          text.text = TextSpan(text: content, style: style.copyWith(fontSize: style.fontSize! * .95));
+          await tester.pump();
+        }
+      }
+    }
     final boundary = tester.renderObject<RenderRepaintBoundary>(find.byKey(const ValueKey("shot")));
     await tester.runAsync(() async {
       final image = await boundary.toImage(pixelRatio: 3);
@@ -181,7 +193,11 @@ void main() {
       debugDisableShadows = false;
       final wide = size.width >= 1100;
       Size sizeOf(String? motif) {
-        final height = _heights[wide ? "wide" : device]![motif] ?? size.height;
+        double height = _heights[wide ? "wide" : device]![motif] ?? size.height;
+        // amounts in won are wider than the button that covers one of them
+        if (language == "ko" && device == "seven" && motif == "stats") height = _chartOnly;
+        // the Turkish line below a bar is so long that the button covers its end
+        if (language == "tr" && device == "phone" && motif == "overview") height = 975.0;
         return Size((size.width * height / size.height).roundToDouble(), height);
       }
 
@@ -217,7 +233,10 @@ void main() {
 
       showQuickAdd(tester.element(find.byType(AppShell)));
       await _settle(tester);
-      for (final digit in ["2", "3", "8", "0"]) {
+      // the pad counts in cents: 23.80, in other currencies a whole amount
+      final factor = strings["factor"] as num;
+      final cents = factor == 1 ? 2380 : (23.8 * factor).round() * 100;
+      for (final digit in "$cents".split("")) {
         await tester.tap(find.text(digit).last);
         await tester.pump(const Duration(milliseconds: 60));
       }
