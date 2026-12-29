@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
+import 'package:jne_household_app/pages/shell.dart';
 import 'package:showcaseview/showcaseview.dart';
 
 /// Singleton that holds all GlobalKeys and triggers the in-app spotlight tour.
 ///
-/// Usage:
-///   1. Wrap the home screen with ShowCaseWidget.
-///   2. Wrap individual widgets with Showcase(key: AppTour().keyXxx, ...).
-///   3. Call AppTour().startTour(context) to launch the sequence.
+/// The app shell registers the ShowcaseView. Wrap a widget with [step] to make
+/// it part of the tour; each key may be in the tree only once.
 class AppTour {
   static final AppTour _instance = AppTour._internal();
   factory AppTour() => _instance;
@@ -15,22 +14,22 @@ class AppTour {
 
   // ── Keys for each tour step ────────────────────────────────────────────────
   final keyBudgetSummary  = GlobalKey();
+  final keyAddExpense     = GlobalKey();
   final keyBottomNavStats = GlobalKey();
   final keyBottomNavHome  = GlobalKey();
   final keySettingsMenu   = GlobalKey();
 
-  /// Starts the full 4-step tour. Call after ShowCaseWidget is in the tree.
+  /// Starts the tour with the steps that are on screen. Call after the
+  /// ShowcaseView is registered.
   void startTour(BuildContext context) {
-    ShowCaseWidget.of(context).startShowCase([
-      keyBudgetSummary,
-      keyBottomNavHome,
-      keyBottomNavStats,
-      keySettingsMenu,
+    ShowcaseView.get().startShowCase([
+      for (final key in [keyBudgetSummary, keyAddExpense, keyBottomNavHome, keyBottomNavStats, keySettingsMenu])
+        if (key.currentContext != null) key,
     ]);
   }
 
-  /// Convenience wrapper — builds a Showcase around [child] with translated
-  /// title and description, using sensible defaults.
+  /// Makes [child] a step with translated title and description. Outside of the
+  /// app shell there is no tour and [child] stays as it is.
   static Widget step({
     required GlobalKey stepKey,
     required String titleKey,
@@ -39,7 +38,7 @@ class AppTour {
     TooltipPosition tooltipPosition = TooltipPosition.bottom,
   }) {
     return Builder(
-      builder: (context) => Showcase(
+      builder: (context) => AppShell.maybeOf(context) == null ? child : Showcase(
         key: stepKey,
         title: I18n.translate(titleKey),
         description: I18n.translate(descKey),

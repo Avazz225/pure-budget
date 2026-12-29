@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/models/budget_state.dart';
+import 'package:jne_household_app/screens_shared/settings/settings_widgets.dart';
 
 class Language extends StatelessWidget {
   final BudgetState budgetState;
@@ -25,40 +26,17 @@ class Language extends StatelessWidget {
     "klingon": "tlhIngan Hol",
     "elbian": "Edhellen (Sindarin)"
   };
-  
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Text(
-              I18n.translate("language"),
-              style: Theme.of(context).textTheme.bodyLarge,
-            )
-          ),
-          DropdownButton<String>(
-            value: budgetState.settings.language,
-            items: availableLanguages.entries.map((entry) {
-              String index = entry.key;
-              String displayText = entry.value;
-              return DropdownMenuItem<String>(
-                value: index,
-                child: Text(displayText),
-              );
-            }).toList(),
-            onChanged: (String? selectedLanguage) async {
-              if (selectedLanguage != null) {
-                Future.microtask(() async {
-                  await budgetState.updateLanguage(selectedLanguage);
-                });
-              }
-            },
-          )
-        ],
-      )
-    );
+
+  Future<void> _pick(BuildContext context) async {
+    final code = await showChoice(context, title: I18n.translate("language"), items: availableLanguages, value: budgetState.settings.language);
+    if (code != null) await budgetState.updateLanguage(code);
   }
+
+  @override
+  Widget build(BuildContext context) => SettingsRow(
+    icon: Icons.language_rounded,
+    title: I18n.translate("language"),
+    subtitle: availableLanguages[budgetState.settings.language],
+    onTap: () => _pick(context),
+  );
 }

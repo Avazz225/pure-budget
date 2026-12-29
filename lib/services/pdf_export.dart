@@ -1,11 +1,13 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show Uint8List, rootBundle;
 import 'package:jne_household_app/database_helper.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/logger.dart';
 import 'package:jne_household_app/models/interval.dart';
+import 'package:jne_household_app/services/category_budgets.dart';
+import 'package:jne_household_app/services/statistics_repository.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
@@ -28,26 +30,53 @@ class PdfExportService {
     required String filterBudget,
     String appTitle = 'Pure Budget',
   }) async {
+    final bytes = await buildReport(interval: interval, currency: currency, filterBudget: filterBudget, appTitle: appTitle);
+    final defaultName =
+        'pure_budget_${_periodLabel(interval).replaceAll(' ', '').replaceAll('.', '-')}.pdf';
+
+    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
+      // Desktop: native save-file dialog so the user picks the location
+      final saved = await FilePicker.saveFile(
+        dialogTitle: I18n.translate("pdfSaveDialogTitle"),
+        fileName: defaultName,
+        bytes: bytes,
+        mimeType: 'application/pdf',
+      );
+      if (saved == null) return; // user cancelled
+      _logger.info("PDF saved to $saved", tag: "pdfExport");
+    } else {
+      // Mobile: system share sheet
+      final dir  = await getTemporaryDirectory();
+      final path = '${dir.path}/$defaultName';
+      await File(path).writeAsBytes(bytes);
+      _logger.info("PDF written to $path", tag: "pdfExport");
+      await SharePlus.instance.share(ShareParams(
+        files: [XFile(path, mimeType: 'application/pdf')],
+        subject: '$appTitle — ${_periodLabel(interval)}',
+      ));
+    }
+  }
+
+  /// The report as a PDF file.
+  static Future<Uint8List> buildReport({
+    required PBInterval interval,
+    required String currency,
+    required String filterBudget,
+    String appTitle = 'Pure Budget',
+  }) async {
     final db = DatabaseHelper();
 
     // ── Fetch data ────────────────────────────────────────────────────────────
-    final rawExpenses = await db.genericSelect(
-      'expenses',
-      filter: 'date >= ? AND date < ?',
-      filterArgs: [formatForSqlite(interval.start), formatForSqlite(interval.end)],
-      order: 'date ASC',
-    ) as List;
-
     final categories = await db.genericSelect('categories') as List;
     final accounts   = await db.genericSelect('bankaccounts') as List;
 
     final categoryById = {for (final c in categories) c['id'] as int: c['name'] as String};
     final accountById  = {for (final a in accounts)   a['id'] as int: a['name'] as String};
 
-    // Filter by account if needed
-    final expenses = filterBudget == '*'
-        ? rawExpenses
-        : rawExpenses.where((e) => e['accountId'].toString() == filterBudget).toList();
+    // the same bookings as in the overview, so that nothing counts twice
+    final expenses = [
+      for (final e in await db.getExpenses(null, filterBudget, interval, await db.getBankAccounts(null), withReceived: true)) e.toMap(),
+    ];
 
     // ── Aggregations ──────────────────────────────────────────────────────────
     final totalSpent = expenses.fold<double>(0, (s, e) => s + (e['amount'] as num));
@@ -55,14 +84,15 @@ class PdfExportService {
     // Total budget (income) from realizedBankaccounts for the exact interval.
     // This is the historically correct value, not the current account income.
     final dbRaw = await db.database;
-    final budgetRows = filterBudget == '*'
-        ? await dbRaw.rawQuery(
-            'SELECT SUM(income) AS totalIncome FROM realizedBankaccounts WHERE intervalId = ?',
-            [interval.id])
-        : await dbRaw.rawQuery(
-            'SELECT SUM(income) AS totalIncome FROM realizedBankaccounts WHERE intervalId = ? AND accountId = ?',
-            [interval.id, int.tryParse(filterBudget)]);
-    final totalBudget = (budgetRows.first['totalIncome'] as num?)?.toDouble() ?? 0;
+    final double totalBudget;
+    if (filterBudget == '*') {
+      totalBudget = (await db.getTotalIncomes([interval])).first;
+    } else {
+      final budgetRows = await dbRaw.rawQuery(
+        'SELECT SUM(income) AS totalIncome FROM realizedBankaccounts WHERE intervalId = ? AND accountId = ?',
+        [interval.id, int.tryParse(filterBudget)]);
+      totalBudget = (budgetRows.first['totalIncome'] as num?)?.toDouble() ?? 0;
+    }
 
     // Category totals (actual spending per category)
     final catTotals = <int, double>{};
@@ -71,26 +101,8 @@ class PdfExportService {
       catTotals[id] = (catTotals[id] ?? 0) + (e['amount'] as num);
     }
 
-    // Historical budgets from realizedCategoryBudgets for the exact interval.
-    // accountId = -1 is the sentinel used when filterBudget == "*".
-    final accountId = filterBudget == '*' ? -1 : (int.tryParse(filterBudget) ?? -1);
-    final realizedBudgets = await dbRaw.rawQuery(
-      'SELECT categoryId, budget FROM realizedCategoryBudgets WHERE intervalId = ? AND accountId = ?',
-      [interval.id, accountId],
-    );
-
-    final catBudgetMap = <int, double>{};
-    double assignedBudget = 0;
-    for (final row in realizedBudgets) {
-      final catId = row['categoryId'] as int;
-      final bgt = (row['budget'] as num).toDouble();
-      if (catId != -1) {
-        catBudgetMap[catId] = bgt;
-        assignedBudget += bgt;
-      }
-    }
-    // "Unassigned" budget = total income − sum of all named category budgets
-    catBudgetMap[-1] = (totalBudget - assignedBudget).clamp(0, double.infinity);
+    final budgets = await StatisticsRepository().budgets(
+      interval, filterBudget, totalBudget, await db.getBankAccounts(null), (await CategoryBudgets().loadOptions()).values);
 
     // ── Load font (Unicode support: €, –, — etc.) ─────────────────────────────
     final fontData = await rootBundle.load('lib/assets/fonts/RobotoMono-Bold.ttf');
@@ -110,40 +122,14 @@ class PdfExportService {
         build: (ctx) => [
           _summarySection(totalBudget, totalSpent, currency),
           pw.SizedBox(height: 16),
-          _categoryTable(catTotals, catBudgetMap, categoryById, currency),
+          _categoryTable(catTotals, budgets, categoryById, currency),
           pw.SizedBox(height: 16),
           _expenseTable(expenses, categoryById, accountById, currency),
         ],
       ),
     );
 
-    // ── Write & deliver ───────────────────────────────────────────────────────
-    final bytes = await pdf.save();
-    final defaultName =
-        'pure_budget_${_periodLabel(interval).replaceAll(' ', '').replaceAll('.', '-')}.pdf';
-
-    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
-      // Desktop: native save-file dialog so the user picks the location
-      final savePath = await FilePicker.platform.saveFile(
-        dialogTitle: I18n.translate("pdfSaveDialogTitle"),
-        fileName: defaultName,
-        type: FileType.custom,
-        allowedExtensions: ['pdf'],
-      );
-      if (savePath == null) return; // user cancelled
-      await File(savePath).writeAsBytes(bytes);
-      _logger.info("PDF saved to $savePath", tag: "pdfExport");
-    } else {
-      // Mobile: system share sheet
-      final dir  = await getTemporaryDirectory();
-      final path = '${dir.path}/$defaultName';
-      await File(path).writeAsBytes(bytes);
-      _logger.info("PDF written to $path", tag: "pdfExport");
-      await Share.shareXFiles(
-        [XFile(path, mimeType: 'application/pdf')],
-        subject: '$appTitle — ${_periodLabel(interval)}',
-      );
-    }
+    return pdf.save();
   }
 
   // ── Widgets ───────────────────────────────────────────────────────────────
@@ -163,7 +149,7 @@ class PdfExportService {
         mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
         children: [
           pw.Text(title,
-              style: pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold,
+              style: const pw.TextStyle(fontSize: 18, fontWeight: pw.FontWeight.bold,
                   color: _headerBg)),
           pw.Text(_periodLabel(interval),
               style: const pw.TextStyle(fontSize: 12, color: PdfColors.grey700)),
@@ -231,12 +217,13 @@ class PdfExportService {
 
   static pw.Widget _categoryTable(
     Map<int, double> catTotals,
-    Map<int, double> catBudgetMap,
+    IntervalBudgets budgets,
     Map<int, String> categoryById,
     String currency,
   ) {
     final rows = catTotals.entries.toList()
       ..sort((a, b) => b.value.compareTo(a.value));
+    final carries = rows.any((row) => (budgets.carriedOver[row.key] ?? 0) > 0);
 
     return pw.Column(
       crossAxisAlignment: pw.CrossAxisAlignment.start,
@@ -247,19 +234,18 @@ class PdfExportService {
           border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
           columnWidths: {
             0: const pw.FlexColumnWidth(3),
-            1: const pw.FlexColumnWidth(2),
-            2: const pw.FlexColumnWidth(2),
-            3: const pw.FlexColumnWidth(2),
+            for (int i = 1; i < (carries ? 5 : 4); i++) i: const pw.FlexColumnWidth(2),
           },
           children: [
             _tableHeaderRow([
               I18n.translate('categories'),
               I18n.translate('budget'),
+              if (carries) I18n.translate('statsCarriedOver'),
               I18n.translate('labelSpent'),
               I18n.translate('remaining'),
             ]),
             for (int i = 0; i < rows.length; i++)
-              _categoryRow(rows[i], catBudgetMap, categoryById, currency, i.isOdd),
+              _categoryRow(rows[i], budgets, categoryById, currency, i.isOdd, carries),
           ],
         ),
       ],
@@ -268,16 +254,19 @@ class PdfExportService {
 
   static pw.TableRow _categoryRow(
     MapEntry<int, double> entry,
-    Map<int, double> catBudgetMap,
+    IntervalBudgets budgets,
     Map<int, String> categoryById,
     String currency,
     bool shade,
+    bool carries,
   ) {
     final catId   = entry.key;
     final spent   = entry.value;
-    final budget  = catBudgetMap[catId] ?? 0;
-    final remaining = budget - spent;
-    final overBudget = spent > budget && budget > 0;
+    final budget  = budgets.base[catId] ?? 0;
+    final carried = budgets.carriedOver[catId] ?? 0;
+    final available = budget + carried;
+    final remaining = available - spent;
+    final overBudget = remaining < -0.004 && available > 0;
     final rawName = categoryById[catId] ?? '';
     final name = rawName == '__undefined_category_name__' ? I18n.translate('unassigned') : rawName;
 
@@ -291,8 +280,9 @@ class PdfExportService {
       children: [
         _cell(name, style: style),
         _cell(budget > 0 ? '${budget.toStringAsFixed(2)} $currency' : '-', style: style),
+        if (carries) _cell(carried > 0 ? '${carried.toStringAsFixed(2)} $currency' : '-', style: style),
         _cell('${spent.toStringAsFixed(2)} $currency', style: style),
-        _cell(budget > 0 ? '${remaining.toStringAsFixed(2)} $currency' : '-',
+        _cell(available > 0 ? '${remaining.toStringAsFixed(2)} $currency' : '-',
               style: style.copyWith(color: overBudget ? _overBudget : PdfColors.green800)),
       ],
     );
@@ -366,7 +356,7 @@ class PdfExportService {
       decoration: const pw.BoxDecoration(color: _headerBg),
       children: labels
           .map((l) => _cell(l,
-              style: pw.TextStyle(
+              style: const pw.TextStyle(
                   fontSize: 9,
                   fontWeight: pw.FontWeight.bold,
                   color: PdfColors.white)))
@@ -384,7 +374,7 @@ class PdfExportService {
   static pw.Widget _sectionTitle(String text) {
     return pw.Text(
       text,
-      style: pw.TextStyle(
+      style: const pw.TextStyle(
           fontSize: 12, fontWeight: pw.FontWeight.bold, color: _headerBg),
     );
   }

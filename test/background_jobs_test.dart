@@ -106,7 +106,7 @@ void main() {
       final now = DateTime.now();
       final currentIntervalId = await DatabaseHelper().genericInsert('intervals', {
         'start': '${now.year}-${now.month.toString().padLeft(2, '0')}-01 00:00:00',
-        'end': '${now.year}-${(now.month % 12 + 1).toString().padLeft(2, '0')}-01 00:00:00',
+        'end': formatForSqlite(DateTime(now.year, now.month + 1)),
         'accountId': accountId,
       });
       await _insertRealizedBankAccount(currentIntervalId, accountId, 500.0);
@@ -187,7 +187,8 @@ void main() {
         where: 'autoId = ? AND accountId = ?',
         whereArgs: [aeId, accountId],
       );
-      expect(expenses, hasLength(1), reason: 'auto-expense must be booked for the new interval');
+      final now = DateTime.now();
+      expect(expenses, hasLength((now.year - 2026) * 12 + now.month), reason: 'auto-expense must be booked once for every month since');
     });
   });
 
@@ -205,7 +206,7 @@ void main() {
       final now = DateTime.now();
       await DatabaseHelper().genericInsert('intervals', {
         'start': '${now.year}-${now.month.toString().padLeft(2, '0')}-01 00:00:00',
-        'end': '${now.year}-${(now.month % 12 + 1).toString().padLeft(2, '0')}-01 00:00:00',
+        'end': formatForSqlite(DateTime(now.year, now.month + 1)),
         'accountId': accountId,
       });
 

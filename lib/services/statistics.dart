@@ -1,298 +1,160 @@
-import 'package:jne_household_app/database_helper.dart';
-import 'package:jne_household_app/models/interval.dart';
-import 'package:jne_household_app/services/format_date.dart';
-import 'package:flutter_charts/flutter_charts.dart';
-import 'package:jne_household_app/models/budget_state.dart';
-import 'package:flutter/material.dart';
-import 'package:jne_household_app/i18n/i18n.dart';
+import 'dart:ui';
 
-Map<String, List<Map<String, dynamic>>> getTableData(BudgetState state, String type) {
-  if (!["history_months", "history_by_cat"].contains(type)){
-    return {"": [{}]};
+import 'package:jne_household_app/database_helper.dart';
+import 'package:jne_household_app/models/budget_state.dart';
+import 'package:jne_household_app/models/interval.dart';
+import 'package:jne_household_app/services/statistics_repository.dart';
+
+/// Name and look of a category, also of one that was deleted meanwhile.
+typedef StatsCategory = ({String name, Color color, String? icon, bool fixedOnly});
+
+/// Spending of one category up to the same day of two intervals.
+typedef CategoryChange = ({int categoryId, double before, double after});
+
+/// Budgets and spending of one interval.
+class IntervalStats {
+  final PBInterval interval;
+
+  /// Budget of the whole interval.
+  final double budget;
+  final IntervalBudgets budgets;
+  final DailySpending booked;
+  final DailySpending purchased;
+
+  const IntervalStats({required this.interval, required this.budget, required this.budgets, this.booked = const {}, this.purchased = const {}});
+
+  /// Money spent per category until [day], for the whole interval without it.
+  Map<int, double> spentByCategory({int? day}) => _sum(booked, day);
+
+  double spent({int? category, int? day}) {
+    final sums = spentByCategory(day: day);
+    return category == null ? sums.values.fold(0.0, (sum, value) => sum + value) : sums[category] ?? 0.0;
   }
 
-  String currency = state.settings.currency;
-  List<Map<String, dynamic>> data = state.statistics["data"]!;
+  double budgetFor(int? category) => switch (category) {
+    null => budget,
+    -1 => unassignedBudget(budget, budgets.base),
+    _ => budgets.base[category] ?? 0.0,
+  };
 
-  if (type == "history_months") {
-    return {"all": prepareTableData(data, currency)};
-  } else {
-    Map<String, List<Map<String, dynamic>>> result = {};
-    Map<String, List<Map<String, dynamic>>> grouped = groupByCategory(data);
-    for (String entry in grouped.keys) {
-      result[entry] = prepareTableData(grouped[entry]!, currency);
+  /// Zero for all categories together: like on the overview, their budget is the
+  /// income alone.
+  double carriedOverFor(int? category) => budgets.carriedOver[category] ?? 0.0;
+
+  /// How much more was spent than there was, null while nothing was exceeded. An
+  /// interval without any budget has none to exceed.
+  double? overspent({int? category, int? day}) {
+    final available = budgetFor(category) + carriedOverFor(category);
+    final over = spent(category: category, day: day) - available;
+    return available > 0 && over > 0.004 ? over : null;
+  }
+
+  /// The day of the interval [now] is on, null if it is over or ahead.
+  int? today(DateTime now) {
+    final day = daysBetween(interval.start, now);
+    return day < 0 || day >= daysIn(interval) ? null : day;
+  }
+
+  static Map<int, double> _sum(DailySpending days, int? until) {
+    final result = <int, double>{};
+    for (final day in days.entries) {
+      if (until != null && day.key > until) continue;
+      for (final entry in day.value.entries) {
+        result[entry.key] = (result[entry.key] ?? 0.0) + entry.value;
+      }
     }
     return result;
   }
 }
 
-Map<String, List<Map<String, dynamic>>> groupByCategory(List<Map<String, dynamic>> data) {
-  Map<String, List<Map<String, dynamic>>> groupedData = {};
+/// Everything the statistics show for the account filter and period of a
+/// [BudgetState].
+class StatisticsData {
+  /// Oldest first.
+  final List<IntervalStats> intervals;
 
-  for (var item in data) {
-    String category = item["category"];
-    if (!groupedData.containsKey(category)) {
-      groupedData[category] = [];
-    }
-    groupedData[category]!.add(item);
-  }
+  /// Position of the selected period in [intervals].
+  final int selected;
 
-  return groupedData;
-}
+  /// The selected period with the budget of the overview, which includes the
+  /// savings if the user wants that. Null while there is no interval.
+  final IntervalStats? month;
+  final Map<int, StatsCategory> categories;
 
+  const StatisticsData({required this.intervals, required this.selected, required this.month, required this.categories});
 
-List<Map<String, dynamic>> prepareTableData(List<Map<String, dynamic>> data, String currency) {
-  List<Map<String, dynamic>> results = [];
+  static Future<StatisticsData> load(BudgetState state, {DateTime? now}) async {
+    final repository = StatisticsRepository();
+    final ranges = state.budgetRanges.reversed.toList();
+    final filter = state.settings.filterBudget;
+    final accounts = state.bankAccounts.toList();
+    final options = Map.of(state.categoryOptions);
+    final range = state.range;
+    final totalBudget = state.totalBudget;
+    final transfers = filter == "*" ? 0.0 : state.getTransfers(int.parse(filter));
 
-  for (int i = 0; i < data.length; i++) {
-    String currentDate = data[i]["date"];
-    double currentAmount = data[i]["amount"];
+    final incomes = await repository.incomes(ranges, filter);
+    final figures = await repository.figures(ranges, filter, accounts, options.values, includePlanned: state.settings.includePlanned, now: now);
+    IntervalStats stats(int i, double budget) =>
+      IntervalStats(interval: ranges[i], budget: budget, budgets: figures[i].budgets, booked: figures[i].booked, purchased: figures[i].purchased);
 
-    double? prevMonthAmount = i > 0 ? data[i - 1]["amount"] : null;
-    double? prevMonthChange = (prevMonthAmount != null)
-        ? ((currentAmount - prevMonthAmount) / prevMonthAmount) * 100
-        : null;
-
-    String prevYearDate = getPrevYearDate(currentDate);
-    double? prevYearAmount = data
-        .firstWhere(
-          (entry) => entry["date"] == prevYearDate,
-          orElse: () => data.first,
-        )["amount"];
-    double? prevYearChange = (prevYearAmount != null)
-        ? ((currentAmount - prevYearAmount) / prevYearAmount) * 100
-        : null;
-
-    String prevMonth = I18n.translate(
-      "tableChange",
-      placeholders: {
-        "amountAsPercent": prevMonthChange != null
-            ? prevMonthChange.toStringAsFixed(2)
-            : "0.00",
-        "amounAbsolute": (prevMonthAmount != null
-            ? (currentAmount - prevMonthAmount).toStringAsFixed(2)
-            : "0.00"),
-        "currency": currency,
+    final selected = ranges.length - 1 - range;
+    final categories = await DatabaseHelper().getCategoriesPlain();
+    return StatisticsData(
+      intervals: [for (final (i, income) in incomes.indexed) stats(i, income + transfers)],
+      selected: selected,
+      month: ranges.isEmpty ? null : stats(selected, totalBudget),
+      categories: {
+        for (final category in categories)
+          category.id!: (
+            name: category.name,
+            color: hexToColor(category.color),
+            icon: options[category.id]?.icon,
+            fixedOnly: options[category.id]?.fixedOnly ?? false,
+          ),
       },
     );
-
-    String prevYr = I18n.translate(
-      "tableChange",
-      placeholders: {
-        "amountAsPercent": prevYearChange != null
-            ? prevYearChange.toStringAsFixed(2)
-            : "0.00",
-        "amounAbsolute": (prevYearAmount != null
-            ? (currentAmount - prevYearAmount).toStringAsFixed(2)
-            : "0.00"),
-        "currency": currency,
-      },
-    );
-
-    if (I18n.comma()) {
-      prevMonth = prevMonth.replaceAll(".", ",");
-      prevYr = prevYr.replaceAll(".", ",");
-    }
-
-    results.add({
-      "current_date": currentDate,
-      "current_amount": I18n.translate("tableAbs", placeholders: {"amount": currentAmount.toStringAsFixed(2), "currency": currency}),
-      "prev_month_amount": prevMonth,
-      "prev_year_amount": prevYr,
-      "color": data[i]["color"]
-    });
   }
 
-  return results;
+  /// The categories that changed most against the interval before [index],
+  /// biggest change first. A running interval is compared up to today.
+  List<CategoryChange> changes(int index, {DateTime? now, int count = 3}) {
+    if (index < 1) return [];
+    final day = intervals[index].today(now ?? DateTime.now());
+    final after = IntervalStats._sum(intervals[index].purchased, day);
+    final before = IntervalStats._sum(intervals[index - 1].purchased, day);
+    final result = [
+      for (final id in {...after.keys, ...before.keys})
+        (categoryId: id, before: before[id] ?? 0.0, after: after[id] ?? 0.0),
+    ];
+    result.removeWhere((c) => (c.after - c.before).abs() < 0.005);
+    result.sort((a, b) => (b.after - b.before).abs().compareTo((a.after - a.before).abs()));
+    return result.take(count).toList();
+  }
+
+  /// Position of the interval one year before the one at [index].
+  int? yearBefore(int index) {
+    final start = intervals[index].interval.start;
+    // starts move by some days, for example with the first business day
+    final match = intervals.indexWhere((i) => daysBetween(DateTime(start.year - 1, start.month, start.day), i.interval.start).abs() < 15);
+    return match == -1 ? null : match;
+  }
+
+  /// Average of the intervals that are over, with the first and last of them.
+  /// The running interval would pull it down.
+  ({double value, IntervalStats first, IntervalStats last})? average({int? category, DateTime? now}) {
+    final over = intervals.where((i) => i.today(now ?? DateTime.now()) == null).toList();
+    if (over.isEmpty) return null;
+    final sum = over.fold(0.0, (sum, i) => sum + i.spent(category: category));
+    return (value: sum / over.length, first: over.first, last: over.last);
+  }
 }
 
-String getPrevYearDate(String currentDate) {
-  List<String> parts = currentDate.split(" ");
-  String currentMonth = parts[0];
-  int currentYear = int.parse(parts[1]);
+/// Average of each value and up to two before it.
+List<double> floatingMean(List<double> values) => [
+  for (int i = 0; i < values.length; i++)
+    values.sublist(i < 2 ? 0 : i - 2, i + 1).reduce((a, b) => a + b) / (i < 2 ? i + 1 : 3),
+];
 
-  return "$currentMonth ${currentYear - 1}";
-}
-
-ChartData getChartData(BuildContext context, BudgetState state, String type, String filter) {
-  final bool intramonth = (type != "history_months" && type != "history_by_cat");
-  final bool showTotal = (type != "history_by_cat" && type != "month_by_cat");
-
-  ChartOptions chartOptions = ChartOptions(
-    yContainerOptions: YContainerOptions(
-      yLabelUnits: state.settings.currency
-    ),
-    iterativeLayoutOptions: const IterativeLayoutOptions(),
-    lineChartOptions: const LineChartOptions(
-      hotspotInnerRadius: 0,
-      hotspotOuterRadius: 0,
-    ),
-    legendOptions: const LegendOptions(
-      isLegendContainerShown: false
-    )
-  );
-
-  Map<String, Map<String, double>> groupedData = {};
-  final PBInterval targetRange = state.budgetRanges[state.range];
-  final data = state.statistics["data"]!;
-  final budgets = state.statistics["totalBudget"] ?? [];
-
-  for (var expense in data) {
-    if (filter == "") {
-      final date = (intramonth) ? expense['date'].split(' ')[0] : expense['date'];
-      final category = expense['category'] ?? I18n.translate("total");
-
-      groupedData.putIfAbsent(date, () => {});
-      groupedData[date]![category] = (groupedData[date]![category] ?? 0) + expense['amount'];
-    } else if (filter != "" && expense['category'] == filter) {
-      final date = (intramonth) ? expense['date'].split(' ')[0] : expense['date'];
-      final category = expense['category'] ?? I18n.translate("total");
-
-      groupedData.putIfAbsent(date, () => {});
-      groupedData[date]![category] = (groupedData[date]![category] ?? 0) + expense['amount'];
-    }
-  }
-
-  if (intramonth) {
-    groupedData = processIntramonth(groupedData, targetRange);
-  }
-
-  List<List<double>> dataRows = [];
-  final List<String> xUserLabels = groupedData.keys.toList();
-  final categories = groupedData.values
-      .expand((categories) => categories.keys)
-      .toSet()
-      .toList();
-
-  for (final category in categories) {
-    dataRows.add(xUserLabels
-      .map((date) => groupedData[date]?[category] ?? 0.0)
-      .toList());
-  }
-
-  List<String> dataRowsLegends = categories;
-  if (showTotal){
-    dataRowsLegends.add(I18n.translate("budgetPerMonth"));
-  }
-
-  List<Color> dataRowsColors;
-  
-  if (!showTotal) {
-    dataRowsColors = extractColorsInOrder(data, dataRowsLegends);
-  } else if (dataRowsLegends.length == 2) {
-    dataRowsColors = [Colors.blue, Colors.red[300]!];
-  } else {
-    dataRowsColors = [Colors.red[300]!];
-  }
-
-  if (dataRows.isNotEmpty) {
-    dataRows = prepareDataRows(dataRows, budgets, intramonth, showTotal, state.totalBudget);
-  } else {
-    dataRows = List.generate(
-      dataRowsColors.length,
-      (_) => List.filled(xUserLabels.length, state.totalBudget), // Erstellt eine Liste mit Nullen
-    );
-  }
-
-  int index = dataRowsLegends.indexWhere((item) => item == "__undefined_category_name__");
-  if (index != -1) {
-    dataRowsLegends[index] = I18n.translate("unassigned");
-  }
-
-  if ((type == "history_by_cat" && filter != "") || type == "history_months") {
-    dataRowsColors.add((dataRowsColors[0] != Colors.green[600]!) ?Colors.green : Colors.blue);
-    dataRowsLegends.add(I18n.translate("floatingMean"));
-    dataRows.add(calculateMean(dataRows[0]));
-  }
-
-  if (!showTotal && filter != "") {
-    dataRowsColors.add(Colors.red[300]!);
-    dataRowsLegends.add(I18n.translate("budgetPerMonth"));
-    if (intramonth) {
-      dataRows.add(List.filled(dataRows[0].length, state.getCategoryBudget(filter)));
-    } else {
-      try {
-        final totals = budgets.where((entry) => entry['category'] == filter).map((entry) => entry['income'] as double).toList();
-        dataRows.add(totals.sublist(totals.length - dataRows[0].length));
-      } catch (e) {
-        dataRows.add(List.filled(dataRows[0].length, state.getCategoryBudget(filter)));
-      }
-    }
-  }
-
-  return ChartData(
-    dataRows: dataRows,
-    chartOptions: chartOptions,
-    xUserLabels: xUserLabels.map((date) => formatDate(date, context, short: true, year: false)).toList(),
-    dataRowsLegends: dataRowsLegends,
-    dataRowsColors: dataRowsColors,
-  );
-}
-
-List<double> calculateMean(List<double> dataRow) {
-  List<double> runningMean = [];
-
-  for (int i = 0; i < dataRow.length; i++) {
-    int start = (i - 2 >= 0) ? i - 2 : 0;
-    List<double> window = dataRow.sublist(start, i + 1);
-    double mean = window.reduce((a, b) => a + b) / window.length;
-    runningMean.add(mean);
-  }
-
-  return runningMean;
-}
-
-Map<String, Map<String, double>> processIntramonth(Map<String, Map<String, double>> groupedData, PBInterval targetRange) {
-  DateTime start = targetRange.start;
-  DateTime end = targetRange.end;
-
-  while (start.isBefore(end)) {
-    final dateKey = start.toIso8601String().split('T')[0]; // Format: YYYY-MM-DD
-    groupedData.putIfAbsent(dateKey, () => {}); // Add an empty map for missing dates
-    start = start.add(const Duration(days: 1));
-  }
-
-  return Map.fromEntries(
-    groupedData.entries.toList()
-    ..sort((a, b) => DateTime.parse(a.key).compareTo(DateTime.parse(b.key))),
-  );
-}
-
-List<Color> extractColorsInOrder(List<Map<String, dynamic>> data, List<String> order) {
-  // Mapping von Kategorie zu Farbe erstellen
-  Map<String, Color> categoryColorMap = {
-    for (var item in data) if (item['category'] != null) item['category']: hexToColor(item['color'] ?? "#878787")
-  };
-  // Farben in der gewünschten Reihenfolge extrahieren
-  return order.map((category) => categoryColorMap[category] ?? Colors.grey[700]!).toList();
-}
-
-List<List<double>> prepareDataRows(List<List<double>> dataRows, List<Map<String, dynamic>> totalBudget, bool addUp, bool showTotal, double totalBudgetValue) {
-  List<List<double>> cumulativeDataRows = [];
-
-  for (var row in dataRows) {
-    List<double> cumulativeRow = [];
-    double cumulativeSum = 0;
-
-    for (var value in row) {
-      if (addUp) {
-        cumulativeSum += value;
-      } else {
-        cumulativeSum = value;
-      }
-      cumulativeRow.add(cumulativeSum);
-    }
-
-    cumulativeDataRows.add(cumulativeRow);
-  }
-
-  if (showTotal){
-    if (addUp) {
-      cumulativeDataRows.add(List<double>.filled(cumulativeDataRows[0].length, totalBudgetValue));
-    } else {
-      cumulativeDataRows.add(totalBudget.map((entry) => entry['income'] as double).toList());
-    }
-  }
-
-  return cumulativeDataRows;
-}
+/// Change against [before] in percent, null if there was nothing before.
+double? percentChange(double before, double after) => before == 0 ? null : (after - before) / before.abs() * 100;

@@ -1,4 +1,8 @@
 <resources>
-    <color name="widget_bg">#121212</color>
-    <color name="widget_text">#FFFFFF</color>
+    <color name="widget_bg">#1A1E21</color>
+    <color name="widget_text">#EDF0F2</color>
+    <color name="widget_mute">#A0AAB1</color>
+    <color name="widget_track">#2A3034</color>
+    <color name="widget_accent">#7DB8EA</color>
+    <color name="widget_danger">#FFB4AB</color>
 </resources>

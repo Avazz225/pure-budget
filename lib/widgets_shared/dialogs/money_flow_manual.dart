@@ -1,120 +1,97 @@
 import 'package:flutter/material.dart';
-import 'package:jne_household_app/services/text_formatter.dart';
+import 'package:jne_household_app/design/money.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/models/bankaccount.dart';
 import 'package:jne_household_app/models/budget_state.dart';
+import 'package:jne_household_app/services/followed_ids.dart';
+import 'package:jne_household_app/services/text_formatter.dart';
+import 'package:jne_household_app/widgets_shared/decimal_amount_field.dart';
 import 'package:jne_household_app/widgets_shared/dialogs/adaptive_alert_dialog.dart';
+import 'package:jne_household_app/widgets_shared/dialogs/money_flow.dart';
+import 'package:jne_household_app/widgets_shared/main/money_flows.dart';
 import 'package:provider/provider.dart';
 
-void moneyFlowManual(BuildContext context, int spenderId, String spenderName) {
-  final TextEditingController amountController = TextEditingController(
-    text: (I18n.comma() ? "0,00" : "0.00"),
-  );
+/// Moves money once from one account to another, from [spenderId] if possible.
+void transferDialog(BuildContext context, {int? spenderId}) {
+  final state = context.read<BudgetState>();
+  showDialog<void>(context: context, builder: (context) => _TransferDialog(state: state, spenderId: spenderId));
+}
 
-  Color textColor = Colors.white;
+class _TransferDialog extends StatefulWidget {
+  final BudgetState state;
+  final int? spenderId;
 
-  showDialog(
-    context: context,
-    builder: (context) {
-      return StatefulBuilder(
-        builder: (context, setState) {
-          final List<BankAccount> bankAccounts = context
-              .read<BudgetState>()
-              .bankAccounts
-              .where((acc) => acc.id != spenderId)
-              .toList();
+  const _TransferDialog({required this.state, required this.spenderId});
 
-          return AdaptiveAlertDialog(
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(),
-                child: Text(I18n.translate("cancel")),
-              ),
-            ],
-            title: Text(I18n.translate("moneyTransfer")),
-            content: SizedBox(
-              width: MediaQuery.of(context).size.width * 0.8,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  TextField(
-                    controller: amountController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: I18n.translate("moneyAmount"),
-                    ),
-                    inputFormatters: [
-                      DecimalTextInputFormatter(decimalRange: 2),
-                    ],
-                    onChanged: (value) {
-                      String helper = value;
-                      if (helper.startsWith(".")) {
-                        helper = helper.replaceFirst(".", "-");
-                      }
-                      if (I18n.comma()) {
-                        helper = helper.replaceAll('.', ",");
-                      }
+  @override
+  State<_TransferDialog> createState() => _TransferDialogState();
+}
 
-                      if (helper != amountController.text) {
-                        amountController.value = TextEditingValue(
-                          text: helper,
-                          selection: TextSelection.collapsed(offset: helper.length),
-                        );
-                      }
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  Text(I18n.translate("to")),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    height: 200,
-                    child: ListView.builder(
-                      itemCount: bankAccounts.length,
-                      itemBuilder: (context, index) {
-                        BankAccount target = bankAccounts[index];
-                        return Card(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Stack(
-                            children: [
-                              Positioned.fill(
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: Colors.purple[600],
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                ),
-                              ),
-                              ListTile(
-                                tileColor: Colors.transparent,
-                                title: Text(
-                                  target.name,
-                                  style: TextStyle(color: textColor),
-                                ),
-                                trailing: IconButton(
-                                  onPressed: () async {
-                                    dynamic amount = double.tryParse(amountController.text.replaceAll(",", "."))!;
-                                    if (amount != null && amount != 0.0) {
-                                      context.read<BudgetState>().moneyFlowOnce(spenderId, spenderName, target.id!, target.name, amount);
-                                      Navigator.of(context).pop();
-                                    }
-                                  },
-                                  icon: Icon(Icons.arrow_forward_rounded, color: textColor),
-                                ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    },
+class _TransferDialogState extends State<_TransferDialog> {
+  final _form = GlobalKey<FormState>();
+  final _amount = TextEditingController();
+  late final List<BankAccount> _accounts = widget.state.bankAccounts.toList();
+  late int? _from = () {
+    final senders = AccountPairFields.senders(_accounts, null);
+    return senders.any((account) => account.id == widget.spenderId) ? widget.spenderId : senders.firstOrNull?.id;
+  }();
+  late int? _to = AccountPairFields.receiver(_accounts, _from, null);
+  late final FollowedIds _ids = FollowedIds(widget.state);
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _ids;
+  }
+
+  @override
+  void dispose() {
+    _ids.dispose();
+    _amount.dispose();
+    super.dispose();
+  }
+
+  Future<void> _transfer() async {
+    if (!_form.currentState!.validate()) return;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final amount = parseAmount(_amount.text)!;
+    String name(int? id) => _accounts.firstWhere((account) => account.id == id).displayName;
+    setState(() => _busy = true);
+    try {
+      await widget.state.moneyFlowOnce(_ids.current("bankaccounts", _from!), name(_from), _ids.current("bankaccounts", _to!), name(_to), amount);
+      if (!mounted) return;
+      navigator.pop();
+      messenger?.showSnackBar(SnackBar(content: Text(I18n.translate("transferDone", placeholders: {"value": formatMoney(amount, widget.state.settings.currency)}))));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AdaptiveAlertDialog(
+    title: Text(I18n.translate("transferMoney")),
+    content: SizedBox(
+      width: 400,
+      child: SingleChildScrollView(child: Form(
+        key: _form,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
+        child: Column(mainAxisSize: MainAxisSize.min, spacing: 12, children: [
+          DecimalAmountField(
+            controller: _amount, labelKey: "moneyAmount", setState: setState, textInputAction: TextInputAction.done,
+            validator: (value) => (parseAmount(value) ?? 0) <= 0 ? I18n.translate("numberRequired") : null,
+          ),
+          AccountPairFields(accounts: _accounts, from: _from, to: _to, onChanged: (from, to) => setState(() {
+            _from = from;
+            _to = to;
+          })),
+        ]),
+      )),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(I18n.translate("cancel"))),
+      FilledButton(onPressed: _busy || _from == null || _to == null ? null : _transfer, child: Text(I18n.translate("transferMoney"))),
+    ],
   );
 }

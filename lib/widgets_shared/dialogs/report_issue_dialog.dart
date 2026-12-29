@@ -1,117 +1,103 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:jne_household_app/design/theme.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/keys.dart';
 import 'package:jne_household_app/models/budget_state.dart';
 import 'package:jne_household_app/services/report_issue.dart';
+import 'package:jne_household_app/widgets_shared/dialogs/adaptive_alert_dialog.dart';
 
-Future<List<String>> showReportIssueDialog(BuildContext context, BudgetState state) async {
-  final TextEditingController controller = TextEditingController();
+/// Returns subject and text of the mail. On desktops the dialog itself shows
+/// them to copy; the result then has another length, as it has after canceling.
+Future<List<String>> showReportIssueDialog(BuildContext context, BudgetState state) async =>
+  await showDialog<List<String>>(context: context, builder: (_) => _ReportIssueDialog(state)) ?? [""];
 
-  List<String> result = await showDialog(
-    context: context,
-    builder: (context) {
-      bool showMailData = false;
-      List<String> data = [];
+class _ReportIssueDialog extends StatefulWidget {
+  final BudgetState state;
 
-      return StatefulBuilder(
-        builder: (context, setState) {
-          if (!showMailData) {
-            // normale Eingabeansicht
-            return AlertDialog(
-              title: Text(I18n.translate("report")),
-              content: TextField(
-                controller: controller,
-                minLines: 3,
-                maxLines: 20,
-                decoration: InputDecoration(
-                  hintText: I18n.translate("reportDesc"),
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop([""]),
-                  child: Text(I18n.translate("cancel")),
-                ),
-                ElevatedButton(
-                  onPressed: () {
-                    if (Platform.isAndroid || Platform.isIOS) {
-                      Navigator.of(context).pop(
-                          reportIssueMailData(state, controller.text));
-                    } else {
-                      // Daten vorbereiten und Dialog umbauen
-                      setState(() {
-                        data = reportIssueMailData(state, controller.text);
-                        showMailData = true;
-                      });
-                    }
-                  },
-                  child: Text(I18n.translate("reportSend")),
-                ),
-              ],
-            );
-          } else {
-            return AlertDialog(
-              title: Text(I18n.translate("report")),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      I18n.translate("reportHelp"),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold
-                      ),
-                    ),
-                    buildCopyBox(context, I18n.translate("recipient"), reportEmail),
-                    buildCopyBox(context, I18n.translate("subject"), data[0]),
-                    buildCopyBox(context, I18n.translate("body"), data[1]),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop([""]),
-                  child: Text(I18n.translate("close")),
-                ),
-              ],
-            );
-          }
-        },
-      );
-    },
-  );
+  const _ReportIssueDialog(this.state);
 
-  return result;
+  @override
+  State<_ReportIssueDialog> createState() => _ReportIssueDialogState();
 }
 
-Widget buildCopyBox(context, String label, String value) {
-  return GestureDetector(
-    onTap: () {
-      Clipboard.setData(ClipboardData(text: value));
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("$label ${I18n.translate("copied")}")),
-      );
-    },
-    child: Container(
-      width: double.infinity,
-      margin: const EdgeInsets.symmetric(vertical: 6),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey),
-        borderRadius: BorderRadius.circular(8),
+class _ReportIssueDialogState extends State<_ReportIssueDialog> {
+  final _controller = TextEditingController();
+
+  /// Subject and text, set once the user can copy them.
+  List<String>? _mail;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _send() {
+    final mail = reportIssueMailData(widget.state, _controller.text);
+    if (Platform.isAndroid || Platform.isIOS) {
+      Navigator.of(context).pop(mail);
+    } else {
+      setState(() => _mail = mail);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mail = _mail;
+    return AdaptiveAlertDialog(
+      title: Text(I18n.translate("report")),
+      content: SizedBox(
+        width: 420,
+        child: mail == null
+          ? TextField(
+              controller: _controller,
+              minLines: 3,
+              maxLines: 12,
+              decoration: InputDecoration(hintText: I18n.translate("reportDesc"), hintMaxLines: 3),
+            )
+          : SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [
+                  Text(I18n.translate("reportHelp")),
+                  _CopyBox(label: I18n.translate("recipient"), value: reportEmail),
+                  _CopyBox(label: I18n.translate("subject"), value: mail[0]),
+                  _CopyBox(label: I18n.translate("body"), value: mail[1]),
+                ],
+              ),
+            ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label,
-              style: const TextStyle(
-              fontWeight: FontWeight.bold, fontSize: 14)),
-          const SizedBox(height: 4),
-          Text(value, style: const TextStyle(fontSize: 14)),
-        ],
-      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(I18n.translate(mail == null ? "cancel" : "close"))),
+        if (mail == null) FilledButton(onPressed: _send, child: Text(I18n.translate("reportSend"))),
+      ],
+    );
+  }
+}
+
+class _CopyBox extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _CopyBox({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: context.pb.bg,
+    borderRadius: BorderRadius.circular(14),
+    clipBehavior: Clip.antiAlias,
+    child: ListTile(
+      title: Text(label, style: TextStyle(fontSize: 14, color: context.pb.mute)),
+      subtitle: Text(value, style: TextStyle(fontSize: 14, color: context.pb.ink)),
+      trailing: const Icon(Icons.copy_rounded, size: 20),
+      onTap: () {
+        Clipboard.setData(ClipboardData(text: value));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("$label ${I18n.translate("copied")}")));
+      },
     ),
   );
 }

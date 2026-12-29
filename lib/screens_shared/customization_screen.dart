@@ -3,24 +3,29 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:jne_household_app/helper/background_gradients.dart';
-import 'package:jne_household_app/services/brightness.dart';
+import 'package:jne_household_app/design/theme.dart';
+import 'package:jne_household_app/design/widgets.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/logger.dart';
+import 'package:jne_household_app/services/text_formatter.dart';
 import 'package:jne_household_app/models/budget_state.dart';
 import 'package:jne_household_app/models/design_state.dart';
 import 'package:jne_household_app/widgets_shared/app_background.dart';
 import 'package:jne_household_app/widgets_shared/buttons.dart';
 import 'package:jne_household_app/widgets_shared/dialogs/adaptive_alert_dialog.dart';
 import 'package:jne_household_app/widgets_shared/dialogs/color_picker_dialog.dart';
-import 'package:jne_household_app/widgets_shared/glass_surface.dart';
-import 'package:jne_household_app/widgets_shared/home/category_list.dart';
+import 'package:jne_household_app/widgets_shared/home/overview_category.dart';
 import 'package:provider/provider.dart';
 
-const int availableMainMenuDesignCount = 2;
-const int availableAddExpenseStyleCount = 2;
-const int availableArcStyleCount = 3;
-const int categoryMainStyleCount = 4;
-const int navBarStyleCount = 2;
+// Stored value and label of each choice, in the order they are shown. The value
+// that every install starts with follows the design of the app.
+const Map<int, String> mainMenuStyles = {0: "mainMenuStyle_variant_1", 1: "mainMenuStyle_variant_2"};
+const Map<int, String> addExpenseStyles = {1: "defaultAccount", 0: "addExpenseStyle_variant_1", 2: "addExpenseStyle_variant_2"};
+const Map<int, String> arcStyles = {0: "defaultAccount", 3: "arcstyle_variant_1", 1: "arcstyle_variant_2", 2: "arcstyle_variant_3"};
+const Map<int, String> categoryMainStyles = {
+  0: "defaultAccount", 4: "categoryMainStyle_variant_1", 1: "categoryMainStyle_variant_2", 2: "categoryMainStyle_variant_3", 3: "categoryMainStyle_variant_4",
+};
+const Map<int, String> navBarStyles = {0: "defaultAccount", 2: "navBarStyle_variant_1", 1: "navBarStyle_variant_2"};
 
 class CustomizationScreen extends StatefulWidget {
   const CustomizationScreen({super.key});
@@ -30,56 +35,29 @@ class CustomizationScreen extends StatefulWidget {
 }
 
 class _CustomizationScreenState extends State<CustomizationScreen> {
-  final TextEditingController _widthController = TextEditingController();
-  final TextEditingController _percentController = TextEditingController();
+  late final DesignState _design = context.read<DesignState>();
+  late final _widthController = TextEditingController(text: _arcWidth.round().toString());
+  late final _percentController = TextEditingController(text: _arcPercent.round().toString());
 
-  late int _selectedMainMenuVariant;
-  late int _selectedAddExpenseVariant;
-  late int _selectedArcStyle;
-  late int _selectedCategoryMainStyle;
-  late bool _layoutMainVertical;
-  late bool _arcSegmentsRounded;
-  late double _arcWidth;
-  late double _arcPercent;
-  late bool _dialogSolidBackground;
-  late bool _appBackgroundSolid;
-  late bool _customBackgroundBlur;
-  late double _blurIntensity;
-  late String _customBackgroundPath;
-  late int _appBackground;
-  late Map<String,dynamic> _customGradient;
-  late bool _intervalStyle;
-  late bool _liquidGlassMode;
-  late int _selectedNavBarStyle;
+  // sliders are saved when they are let go
+  late double _arcWidth = (_design.arcWidth * 100).roundToDouble();
+  late double _arcPercent = _design.arcPercent.roundToDouble();
+  late double _blurIntensity = _design.blurIntensity * 100;
+  late final Map<String, dynamic> _customGradient = Map.of(_design.customGradient);
 
   @override
   void initState() {
     super.initState();
-    final designState = Provider.of<DesignState>(context, listen: false);
-    _selectedMainMenuVariant = designState.mainMenuStyle; 
-    _selectedAddExpenseVariant = designState.addExpenseStyle;
-    _selectedArcStyle = designState.arcStyle;
-    _selectedCategoryMainStyle = designState.categoryMainStyle;
-    _layoutMainVertical = designState.layoutMainVertical;
-    _arcSegmentsRounded = designState.arcSegmentsRounded;
-    _arcWidth = (designState.arcWidth * 100).roundToDouble();
-    _widthController.text = _arcWidth.round().toString();
-    _arcPercent = designState.arcPercent.roundToDouble();
-    _percentController.text = _arcPercent.round().toString();
-    _dialogSolidBackground = designState.dialogSolidBackground;
-    _appBackgroundSolid = designState.appBackgroundSolid;
-    _customBackgroundBlur = designState.customBackgroundBlur;
-    _blurIntensity = designState.blurIntensity * 100;
-    _customBackgroundPath = designState.customBackgroundPath;
-    _appBackground = designState.appBackground;
-    _customGradient = designState.customGradient;
-    _intervalStyle = designState.intervalStyle == 1;
-    _liquidGlassMode = designState.liquidGlassMode;
-    _selectedNavBarStyle = designState.navBarStyle;
-
-    if (_customGradient.isEmpty || _customGradient['colors'].isEmpty) {
+    if (_customGradient['colors']?.isEmpty ?? true) {
       _customGradient['colors'] = [Colors.blue, Colors.purple];
     }
+  }
+
+  @override
+  void dispose() {
+    _widthController.dispose();
+    _percentController.dispose();
+    super.dispose();
   }
 
   bool isDesktop() {
@@ -106,22 +84,8 @@ class _CustomizationScreenState extends State<CustomizationScreen> {
   void showCustomBackgroundImagePicker() async {
     final designState = Provider.of<DesignState>(context, listen: false);
     try {
-      FilePickerResult? result = await FilePicker.platform.pickFiles(
-        type: FileType.image,
-        allowMultiple: false,
-      );
-
-      if (result != null && result.files.isNotEmpty) {
-        String? path = result.files.first.path;
-        if (path != null) {
-          designState.updateCustomBackgroundPath(path);
-          setState(() {
-            _customBackgroundPath = path;
-          });
-        }
-      } else {
-        // User hat abgebrochen
-      }
+      final path = (await FilePicker.pickFile(type: FileType.image))?.path;
+      if (path != null) designState.updateCustomBackgroundPath(path);
     } catch (e) {
       Logger().error("Could not pick file: $e", tag: "customization");
     }
@@ -145,10 +109,6 @@ class _CustomizationScreenState extends State<CustomizationScreen> {
                       final navigator = Navigator.of(context);
                       await designState.updateCustomBackgroundPath("none");
                       await designState.updateAppBackground(i);
-                      setState(() {
-                        _customBackgroundPath = "none";
-                        _appBackground = i;
-                      });
                       navigator.pop();
                     },
                     child: Container(
@@ -221,6 +181,7 @@ class _CustomizationScreenState extends State<CustomizationScreen> {
                               ),
                               title: Text(I18n.translate("color", placeholders: {"index": (i + 1).toString()})),
                               trailing: (colors.length > 2) ? IconButton(
+                                tooltip: I18n.translate("delete"),
                                 icon: const Icon(Icons.delete_rounded, color: Colors.red),
                                 onPressed: () {
                                   setState(() {
@@ -281,11 +242,6 @@ class _CustomizationScreenState extends State<CustomizationScreen> {
                 await designState.updateCustomBackgroundPath("none");
                 await designState.updateAppBackground(-1);
                 await designState.updateCustomGradient(_customGradient);
-                setState(() {
-                  _customBackgroundPath = "none";
-                  _appBackground = -1;
-                });
-
                 navigator.pop();
               },
               child: Text(I18n.translate("done")),
@@ -298,584 +254,181 @@ class _CustomizationScreenState extends State<CustomizationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    BudgetState budgetState = Provider.of<BudgetState>(context, listen: false);
-    DesignState designState = Provider.of<DesignState>(context, listen: false);
-    TextStyle smallHeadline = Theme.of(context).textTheme.headlineSmall!;
-    TextStyle bigBody = Theme.of(context).textTheme.bodyLarge!;
-    final button = (_selectedMainMenuVariant == 0) ? glassButton : flatButton;
-    final isLiquidGlassPro = budgetState.proStatusIsSet(simplePro: true);
+    final state = context.watch<BudgetState>();
+    final design = context.watch<DesignState>();
+    final pro = state.proStatusIsSet(simplePro: true);
+    final example = state.categories.firstOrNull;
+    final button = design.mainMenuStyle == 0 ? glassButton : flatButton;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Row(
-          children: [
-            Text(
-              "Ur Budget",
-              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-            ),
-            const SizedBox(width: 8,),
-            Text("(${I18n.translate("customization")})"),
-          ],
-        ) 
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: SingleChildScrollView(
-          child: Column(
-            children: [
-              if (isDesktop()) ...[
-                GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsetsGeometry.all(8),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(I18n.translate("layoutMainVertical"), style: smallHeadline),
-                            Switch(
-                              value: _layoutMainVertical,
-                              onChanged: (value) {
-                                designState.updateLayoutMainVertical(value);
-                                setState(() {
-                                  _layoutMainVertical = value;
-                                });
-                              },
-                              activeThumbColor: Colors.green,
-                            )
-                          ],
-                        ),
-                      ],
+      appBar: AppBar(title: Text(I18n.translate("customization"))),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ListView(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              children: [
+                _Group(children: [
+                  _label("theme"),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: PBSegments<ThemeMode>(
+                      items: {
+                        ThemeMode.system: I18n.translate("themeSystem"),
+                        ThemeMode.light: I18n.translate("themeLight"),
+                        ThemeMode.dark: I18n.translate("themeDark"),
+                      },
+                      value: design.themeMode,
+                      onChanged: design.updateThemeMode,
                     ),
                   ),
-                ),
-              ],
-              ...[
-                GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsetsGeometry.all(8),
-                    child: Column(
-                      children: [ 
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(I18n.translate("dialogSolidBackground"), style: smallHeadline),
-                            Switch(
-                              value: !_dialogSolidBackground,
-                              onChanged: (value) {
-                                designState.updateDialogSolidBackground(!value);
-                                setState(() {
-                                  _dialogSolidBackground = !value;
-                                });
-                              },
-                              activeThumbColor: Colors.green,
-                            )
-                          ],
-                        ),
-                        button(
-                          context,
-                          () {showDialogPreview();},
-                          label: I18n.translate("showPreview")
-                        ),
-                        ]
-                    )
-                  )
-                ),
-              ],
-              ...[
-                GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsetsGeometry.all(8),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Text(
-                            "${I18n.translate("liquidGlassMode")}${isLiquidGlassPro ? '' : ' ★'}",
-                            style: smallHeadline,
-                          ),
-                        ),
-                        Tooltip(
-                          message: isLiquidGlassPro ? '' : I18n.translate("proFeature"),
-                          child: Switch(
-                            value: _liquidGlassMode,
-                            onChanged: isLiquidGlassPro
-                                ? (value) {
-                                    designState.updateLiquidGlassMode(value);
-                                    setState(() {
-                                      _liquidGlassMode = value;
-                                    });
-                                  }
-                                : null,
-                            activeThumbColor: Colors.green,
-                          ),
+                ]),
+                if (!pro)
+                  Padding(padding: const EdgeInsets.all(20), child: Text(I18n.translate("proFeature"), style: TextStyle(color: context.pb.mute)))
+                else ...[
+                  _Group(children: [
+                    if (isDesktop()) _switch("layoutMainVertical", design.layoutMainVertical, design.updateLayoutMainVertical),
+                    _switch("intervalSelection", design.intervalStyle == 1, (value) => design.updateIntervalStyle(value ? 1 : 0)),
+                    _switch("liquidGlassMode", design.liquidGlassMode, design.updateLiquidGlassMode),
+                    _switch("dialogSolidBackground", !design.dialogSolidBackground, (value) => design.updateDialogSolidBackground(!value)),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                      child: OutlinedButton(onPressed: showDialogPreview, child: Text(I18n.translate("showPreview"))),
+                    ),
+                  ]),
+                  _Group(children: [
+                    _choice("navBarStyle", navBarStyles, design.navBarStyle, design.updateNavBarStyle),
+                    if (isDesktop()) ...[
+                      _choice("mainMenuStyle", mainMenuStyles, design.mainMenuStyle, design.updateMainMenuStyle),
+                      Center(child: Padding(padding: const EdgeInsets.only(bottom: 12), child: button(context, () {}, label: I18n.translate("preview")))),
+                    ],
+                  ]),
+                  _Group(children: [
+                    _choice("addExpenseStyle", addExpenseStyles, design.addExpenseStyle, design.updateAddExpenseStyle),
+                    _choice("categoryMainStyle", categoryMainStyles, design.categoryMainStyle, design.updateCategoryMainStyle),
+                    if (example != null) Padding(
+                      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                      child: OverviewCategory(
+                        category: example, currency: state.settings.currency, style: design.categoryMainStyle,
+                        trailing: design.addExpenseStyle == 1 ? null : CategoryAddButton(name: example.displayName, labeled: design.addExpenseStyle == 2, onPressed: () {}),
+                      ),
+                    ),
+                  ]),
+                  _Group(children: [
+                    _choice("arcStyle", arcStyles, design.arcStyle, design.updateArcStyle),
+                    if (design.arcStyle == 0 || design.arcStyle == 3) ...[
+                      _switch("arcSegmentsRounded", design.arcSegmentsRounded, design.updateArcSegmentsRounded),
+                      _percent("arcWidth", _arcWidth, 20, _widthController, (value) => _arcWidth = value, (value) => design.updateArcWidth(value / 100)),
+                      _percent("arcPercent", _arcPercent, 5, _percentController, (value) => _arcPercent = value, design.updateArcPercent),
+                    ],
+                  ]),
+                  _Group(children: [
+                    _switch("appBackgroundSolid", design.appBackgroundSolid, design.updateAppBackgroundSolid),
+                    if (!design.appBackgroundSolid) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                        child: Wrap(spacing: 8, runSpacing: 8, children: [
+                          OutlinedButton(onPressed: showAppBackgroundPicker, child: Text(I18n.translate("appBackground"))),
+                          OutlinedButton(onPressed: showAppBackgroundCustomizer, child: Text(I18n.translate("configCustomBackground"))),
+                          OutlinedButton(onPressed: showCustomBackgroundImagePicker, child: Text(I18n.translate("customBackgroundPath"))),
+                        ]),
+                      ),
+                      _switch("customBackgroundBlur", design.customBackgroundBlur, design.updateCustomBackgroundBlur),
+                      if (design.customBackgroundBlur) ...[
+                        _label("blurIntensity"),
+                        Slider(
+                          value: _blurIntensity.clamp(0, 600),
+                          max: 600,
+                          onChanged: (value) => setState(() => _blurIntensity = value.roundToDouble()),
+                          onChangeEnd: (value) => design.updateBlurIntensity(value.roundToDouble() / 100),
                         ),
                       ],
-                    ),
-                  ),
-                ),
-              ],
-              ...[
-                GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsetsGeometry.all(8),
-                    child: Column(
-                      children: [ Text(I18n.translate("navBarStyle"), style: smallHeadline),
-                        const SizedBox(height: 4),
-                        buildVariantDropdown(
-                          variantCount: navBarStyleCount,
-                          selectedIndex: _selectedNavBarStyle,
-                          prefix: "navBarStyle",
-                          onChanged: (newIndex) {
-                            if (newIndex != null) {
-                              designState.updateNavBarStyle(newIndex);
-                              setState(() {
-                                _selectedNavBarStyle = newIndex;
-                              });
-                            }
-                          },
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: SizedBox(height: 260, child: AppBackground(
+                            imagePath: design.customBackgroundPath, gradientOption: design.appBackground, blur: design.customBackgroundBlur,
+                            blurIntensity: _blurIntensity / 100, customGradient: design.customGradient,
+                          )),
                         ),
-                      ]
-                    )
-                  )
-                ),
-              ],
-              GlassCard(
-                child: Padding(
-                  padding: const EdgeInsetsGeometry.all(8),
-                  child: Column(
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(I18n.translate("intervalSelection"), style: smallHeadline),
-                          Switch(
-                            value: _intervalStyle,
-                            onChanged: (value) {
-                              designState.updateIntervalStyle(value ? 1 : 0);
-                              setState(() {
-                                _intervalStyle = value;
-                              });
-                            },
-                            activeThumbColor: Colors.green,
-                          )
-                        ],
                       ),
                     ],
-                  ),
-                ),
-              ),
-              if (isDesktop()) ...[
-                GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsetsGeometry.all(8),
-                    child: Column(
-                      children: [
-                        Text(I18n.translate("mainMenuStyle"), style: smallHeadline),
-                        const SizedBox(height: 4),
-                        buildVariantDropdown(
-                          variantCount: availableMainMenuDesignCount,
-                          selectedIndex: _selectedMainMenuVariant,
-                          prefix: "mainMenuStyle",
-                          onChanged: (newIndex) {
-                            if (newIndex != null) {
-                              designState.updateMainMenuStyle(newIndex);
-                              setState(() {
-                                _selectedMainMenuVariant = newIndex;
-                              });
-                            }
-                          },
-                        ),
-                        Card(
-                          elevation: 50,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsetsGeometry.all(8),
-                                child: Column (
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Text(I18n.translate("preview"), style: bigBody,),
-                                    const SizedBox(height: 8),
-                                    button(
-                                      context,
-                                      () {},
-                                      label: I18n.translate("customization")
-                                    )
-                                  ]
-                                )
-                              )
-                            ],
-                          ),
-                        ),
-                      ]
-                    )
-                  )
-                ),
+                  ]),
+                ],
               ],
-              ...[
-                GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsetsGeometry.all(8),
-                    child: Column(
-                      children: [ Text(I18n.translate("addExpenseStyle"), style: smallHeadline),
-                        const SizedBox(height: 4),
-                        buildVariantDropdown(
-                          variantCount: availableAddExpenseStyleCount,
-                          selectedIndex: _selectedAddExpenseVariant,
-                          prefix: "addExpenseStyle",
-                          onChanged: (newIndex) {
-                            if (newIndex != null) {
-                              designState.updateAddExpenseStyle(newIndex);
-                              setState(() {
-                                _selectedAddExpenseVariant = newIndex;
-                              });
-                            }
-                          },
-                        ),
-                        Card(
-                          elevation: 50,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Padding(
-                                padding: const EdgeInsetsGeometry.all(8),
-                                child: Column (
-                                  crossAxisAlignment: CrossAxisAlignment.center,
-                                  children: [
-                                    Text(I18n.translate("preview"), style: bigBody,),
-                                    const SizedBox(height: 8),
-                                    if (designState.addExpenseStyle == 0) 
-                                    IconButton(
-                                      icon: const Icon(Icons.add_rounded),
-                                      onPressed: () {},
-                                    ),
-                                    if (designState.addExpenseStyle == 1)
-                                    button(
-                                      context,
-                                      () {},
-                                      label: I18n.translate("new")
-                                    ) 
-                                  ]
-                                )
-                              )
-                            ],
-                          ),
-                        ),
-                      ]
-                    )
-                  )
-                ),
-              ],
-              ...[
-                GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsetsGeometry.all(8),
-                    child: Column(
-                      children: [ Text(I18n.translate("categoryMainStyle"), style: smallHeadline),
-                        const SizedBox(height: 4),
-                        buildVariantDropdown(
-                          variantCount: categoryMainStyleCount,
-                          selectedIndex: _selectedCategoryMainStyle,
-                          prefix: "categoryMainStyle",
-                          onChanged: (newIndex) {
-                            if (newIndex != null) {
-                              designState.updateCategoryMainStyle(newIndex);
-                              setState(() {
-                                _selectedCategoryMainStyle = newIndex;
-                              });
-                            }
-                          },
-                        ),
-                        listTile(
-                          budgetState: budgetState,
-                          designState: designState,
-                          context: context,
-                          unassigned: budgetState.categories.first.category == "__unassigned__",
-                          category: budgetState.categories.first,
-                          textColor: getTextColor(budgetState.categories.first.color, designState.categoryMainStyle, context: context),
-                          currency: budgetState.settings.currency,
-                          buttonBuilder: button,
-                          allSpent: false,
-                          showExpensesBottomSheet: () => {},
-                          onPressed: () => {}
-                        ),
-                      ]
-                    )
-                  )
-                ),
-              ],
-              ...[
-                GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsetsGeometry.all(8),
-                    child: Column(
-                      children: [ Text(I18n.translate("arcStyle"), style: smallHeadline),
-                        const SizedBox(height: 4),
-                        buildVariantDropdown(
-                          variantCount: availableArcStyleCount,
-                          selectedIndex: _selectedArcStyle,
-                          prefix: "arcstyle",
-                          onChanged: (newIndex) {
-                            if (newIndex != null) {
-                              designState.updateArcStyle(newIndex);
-                              setState(() {
-                                _selectedArcStyle = newIndex;
-                              });
-                            }
-                          },
-                        ),
-                        if (_selectedArcStyle == 0) 
-                        ...[
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(I18n.translate("arcSegmentsRounded"), style: bigBody),
-                              Switch(
-                                value: _arcSegmentsRounded,
-                                onChanged: (value) {
-                                  designState.updateArcSegmentsRounded(value);
-                                  setState(() {
-                                    _arcSegmentsRounded = value;
-                                  });
-                                },
-                                activeThumbColor: Colors.green,
-                              )
-                            ],
-                          ),
-                          Wrap(
-                            alignment: WrapAlignment.spaceEvenly,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              Text(I18n.translate("arcWidth"), style: bigBody),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Slider(
-                                    value: _arcWidth,
-                                    min: 0,
-                                    max: 100,
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _widthController.text = (value.roundToDouble()).toStringAsFixed(0);
-                                        _arcWidth = value.roundToDouble();
-                                      });
-                                    },
-                                    onChangeEnd: (value) {
-                                      designState.updateArcWidth((value.roundToDouble() / 100));
-                                    },
-                                  ),
-                                  SizedBox(
-                                    width: 80,
-                                    child: TextField(
-                                      controller: _widthController,
-                                      keyboardType: TextInputType.number,
-                                      onSubmitted: (value) {
-                                        final parsed = double.tryParse(value);
-                                        if (parsed != null) {
-                                          designState.updateArcWidth((parsed.roundToDouble() / 100));
-                                          setState(() {
-                                            _arcWidth = parsed.roundToDouble();
-                                          });
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                  Text(I18n.translate("percent"), style: bigBody),
-                                ],
-                              )
-                            ],
-                          ),
-                          Wrap(
-                            alignment: WrapAlignment.spaceEvenly,
-                            spacing: 8,
-                            runSpacing: 8,
-                            children: [
-                              Text(I18n.translate("arcPercent"), style: bigBody),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Slider(
-                                    value: _arcPercent,
-                                    min: 0,
-                                    max: 100,
-                                    onChanged: (value) {
-                                      setState(() {
-                                        _percentController.text = (value).toStringAsFixed(0);
-                                        _arcPercent = value.roundToDouble();
-                                      });
-                                    },
-                                    onChangeEnd: (value) {
-                                      designState.updateArcPercent(value.roundToDouble());
-                                    },
-                                  ),
-                                  SizedBox(
-                                    width: 80,
-                                    child: TextField(
-                                      controller: _percentController,
-                                      keyboardType: TextInputType.number,
-                                      onSubmitted: (value) {
-                                        final parsed = double.tryParse(value);
-                                        if (parsed != null) {
-                                          designState.updateArcPercent(parsed.roundToDouble());
-                                          setState(() {
-                                            _arcPercent = parsed.roundToDouble();
-                                          });
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                  Text(I18n.translate("percent"), style: bigBody),
-                                ],
-                              )
-                            ],
-                          )
-                        ]
-                      ]
-                    )
-                  )
-                ),
-              ],
-              ...[
-                GlassCard(
-                  child: Padding(
-                    padding: const EdgeInsetsGeometry.all(8),
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(I18n.translate("appBackgroundSolid")),
-                            Switch(
-                              value: _appBackgroundSolid,
-                              onChanged: (value) {
-                                designState.updateAppBackgroundSolid(value);
-                                setState(() {
-                                  _appBackgroundSolid = value;
-                                });
-                              },
-                              activeThumbColor: Colors.green,
-                            )
-                          ],
-                        ),
-                        if (!_appBackgroundSolid)
-                        ...[
-                          Wrap(
-                            alignment: WrapAlignment.spaceEvenly,
-                            spacing: 8,
-                            runSpacing: 8, 
-                            children: [
-                              button(
-                                context,
-                                () {showAppBackgroundPicker();},
-                                label: I18n.translate("appBackground")
-                              ),
-                              button(
-                                context,
-                                () {showAppBackgroundCustomizer();},
-                                label: I18n.translate("configCustomBackground")
-                              ),
-                              button(
-                                context,
-                                () {showCustomBackgroundImagePicker();},
-                                label: I18n.translate("customBackgroundPath")
-                              )
-                            ],
-                          ),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(I18n.translate("customBackgroundBlur")),
-                              Switch(
-                                value: _customBackgroundBlur,
-                                onChanged: (value) {
-                                  designState.updateCustomBackgroundBlur(value);
-                                  setState(() {
-                                    _customBackgroundBlur = value;
-                                  });
-                                },
-                                activeThumbColor: Colors.green,
-                              )
-                            ],
-                          ),
-                          if (_customBackgroundBlur)
-                          ...[
-                            Text(I18n.translate("blurIntensity")),
-                            Slider(
-                              value: _blurIntensity,
-                              min: 0,
-                              max: 600,
-                              onChanged: (value) {
-                                setState(() {
-                                  _blurIntensity = value.roundToDouble();
-                                });
-                              },
-                              onChangeEnd: (value) {
-                                designState.updateBlurIntensity((value.roundToDouble() / 100));
-                              },
-                            ),
-                          ],
-                          Card(
-                            elevation: 50,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Padding(
-                                  padding: const EdgeInsetsGeometry.all(8),
-                                  child: Column (
-                                    crossAxisAlignment: CrossAxisAlignment.center,
-                                    children: [
-                                      Text(I18n.translate("preview"), style: bigBody,),
-                                      const SizedBox(height: 8),
-                                      appBackgroundPreview(context, _customBackgroundPath, _appBackground, _customBackgroundBlur, _blurIntensity / 100, _customGradient)
-                                    ]
-                                  )
-                                )
-                              ],
-                            ),
-                          ),
-                        ]
-                      ],
-                    )
-                  )
-                )
-              ]
-            ],
+            ),
           ),
-        )
+        ),
       ),
+    );
+  }
+
+  Widget _label(String key) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+    child: Text(I18n.translate(key), style: const TextStyle(fontSize: 16)),
+  );
+
+  Widget _switch(String key, bool value, ValueChanged<bool> onChanged) => SwitchListTile(
+    title: Text(I18n.translate(key)),
+    value: value,
+    onChanged: onChanged,
+  );
+
+  Widget _choice(String key, Map<int, String> variants, int value, ValueChanged<int> onChanged) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+    child: DropdownButtonFormField<int>(
+      initialValue: variants.containsKey(value) ? value : variants.keys.first,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: I18n.translate(key)),
+      items: [for (final variant in variants.entries) DropdownMenuItem(value: variant.key, child: Text(I18n.translate(variant.value)))],
+      onChanged: (value) => onChanged(value!),
+    ),
+  );
+
+  Widget _percent(String key, double value, double min, TextEditingController controller, ValueChanged<double> onDrag, ValueChanged<double> onSave) {
+    void apply(double value) {
+      final rounded = value.clamp(min, 100.0).roundToDouble();
+      setState(() => onDrag(rounded));
+      controller.text = rounded.toStringAsFixed(0);
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _label(key),
+        Row(children: [
+          Expanded(child: Slider(value: value.clamp(min, 100), min: min, max: 100, onChanged: apply, onChangeEnd: (value) => onSave(value.roundToDouble()))),
+          SizedBox(
+            width: 84,
+            child: TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(suffixText: I18n.translate("percent")),
+              onSubmitted: (text) {
+                final parsed = parseAmount(text);
+                if (parsed == null) return;
+                apply(parsed);
+                onSave(parsed.clamp(min, 100.0).roundToDouble());
+              },
+            ),
+          ),
+          const SizedBox(width: 16),
+        ]),
+      ]),
     );
   }
 }
 
-Widget appBackgroundPreview(context, imagePath, appBackground, customBackgroundBlur, blurIntensity, customGradient) {
-  return SizedBox(
-    height: MediaQuery.of(context).size.height / 2,
-    width: MediaQuery.of(context).size.width / 2,
-    child: AppBackground(imagePath: imagePath, gradientOption: appBackground, blur: customBackgroundBlur, blurIntensity: blurIntensity, customGradient: customGradient)
-  );
-}
+class _Group extends StatelessWidget {
+  final List<Widget> children;
 
-Widget buildVariantDropdown({
-  required int variantCount,
-  required int selectedIndex,
-  required String prefix,
-  required ValueChanged<int?> onChanged,
-}) {
-  return DropdownButton<int>(
-    value: selectedIndex,
-    isExpanded: true,
-    items: List.generate(variantCount, (index) {
-      return DropdownMenuItem<int>(
-        value: index,
-        child: Text(I18n.translate("${prefix}_variant_${index+1}")),
-      );
-    }),
-    onChanged: onChanged,
+  const _Group({required this.children});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: PBCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)),
   );
 }

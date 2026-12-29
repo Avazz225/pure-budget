@@ -49,7 +49,7 @@ class ReceiptService {
     for (int i = 0; i < pageCount; i++) {
       _logger.debug("Opening pdf page $i", tag: "scan");
       await pdfDoc.openPage(pageIndex: i);
-      final size = await pdfDoc.getPageSize(pageIndex: 0);
+      final size = await pdfDoc.getPageSize(pageIndex: i);
       // Render PDF-page as image
       final pageImage = await pdfDoc.renderPage(
         pageIndex: i,
@@ -65,9 +65,13 @@ class ReceiptService {
       await pdfDoc.closePage(pageIndex: i);
 
       final inputImage = InputImage.fromFile(imgFile);
-      final RecognizedText recognisedText = await _textRecognizer.processImage(inputImage);
-      buffer.writeln(recognisedText.text);
-
+      try {
+        final RecognizedText recognisedText = await _textRecognizer.processImage(inputImage);
+        buffer.writeln(recognisedText.text);
+      } finally {
+        // receipts are private, don't leave copies behind
+        await imgFile.delete();
+      }
     }
 
     await pdfDoc.close();
@@ -113,8 +117,7 @@ class ReceiptService {
 
     for (final m in matches) {
       _logger.debug("Match: $m", tag: "scan");
-      final amountStr = (m.group(1) ?? "0").replaceAll(',', '.');
-      final amount = double.tryParse(amountStr) ?? 0.0;
+      final amount = parseReceiptAmount(m.group(1) ?? "0");
       if (amount > maxAmount) {
         maxAmount = amount;
         foundCurrency = normalizeCurrency(m.group(2) ?? baseCurrency);

@@ -3,7 +3,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:jne_household_app/helper/btn_styles.dart';
-import 'package:jne_household_app/services/remote/auth.dart';
+import 'package:jne_household_app/logger.dart';
+import 'package:jne_household_app/services/remote/auth.dart' show loadKey;
+import 'package:jne_household_app/services/remote/google_drive_connector.dart';
+import 'package:jne_household_app/services/remote/one_drive_connector.dart';
+import 'package:jne_household_app/services/text_formatter.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/models/budget_state.dart';
 import 'package:jne_household_app/screens_shared/remote_registered_devices.dart';
@@ -62,10 +66,14 @@ class RemoteDatabaseState extends State<RemoteDatabase> {
   ];
 
   Future<void> handleConnect(String selectedPath) async {
-    if (selectedPath != "none") {
-      await EncryptionHelper.generateKey();
+    final bool sharedDbExists;
+    try {
+      sharedDbExists = await checkRemoteDbExists(selectedPath);
+    } catch (e) {
+      Logger().warning("Could not look for a shared database: $e", tag: "sharedDatabase");
+      if (mounted) context.showSnackBar("sDbConnectionFail");
+      return;
     }
-    bool sharedDbExists = await checkRemoteDbExists(selectedPath);
     if (!mounted) return;
     await connectSharedDbDialog(context, widget.budgetState, selectedPath, sharedDbExists);
   }
@@ -95,6 +103,7 @@ class RemoteDatabaseState extends State<RemoteDatabase> {
   }
 
   void updateState(String target, dynamic value) {
+    if (!mounted) return;
     if (target == "loading") {
       setState(() {
         loading = value;
@@ -242,6 +251,32 @@ List<Widget> connected(BuildContext context, BudgetState budgetState, bool loadi
       )
     ),
     const SizedBox(height: 16,),
+    if (budgetState.sharedDb.signInRequired) ...[
+      ElevatedButton(
+        style: btnPositiveStyle,
+        onPressed: () async {
+          final path = budgetState.settings.sharedDbUrl;
+          try {
+            if (path.startsWith("gdrive://")) await GoogleDriveConnector().init();
+            if (path.startsWith("onedrive://")) await OneDriveConnector().init();
+          } catch (e) {
+            Logger().warning("Sign-in failed: $e", tag: "sharedDatabase");
+            if (context.mounted) context.showSnackBar("sDbConnectionFail");
+            return;
+          }
+          await budgetState.syncSharedDb(manual: true);
+        },
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.login_rounded),
+            const SizedBox(width: 12,),
+            Text(I18n.translate("signInAgain"))
+          ]
+        )
+      ),
+      const SizedBox(height: 16,),
+    ],
     ElevatedButton(
       style: btnPositiveStyle,
       onPressed: () async {
@@ -304,8 +339,9 @@ List<Widget> connected(BuildContext context, BudgetState budgetState, bool loadi
     ElevatedButton(
       style: btnNeutralStyle,
       onPressed: () async {
-        await keyDialog(context);
-        budgetState.syncSharedDb(manual: true);
+        if (await keyDialog(context, budgetState, budgetState.settings.sharedDbUrl)) {
+          await budgetState.syncSharedDb(manual: true);
+        }
       }, 
       child: Row(
         mainAxisSize: MainAxisSize.min,

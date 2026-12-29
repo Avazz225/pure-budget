@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:jne_household_app/helper/app_lock.dart';
 import 'package:jne_household_app/logger.dart';
 import 'package:jne_household_app/main.dart';
 import 'package:jne_household_app/models/budget_state.dart';
@@ -14,21 +15,29 @@ class UriHandler {
   void setupListener(BudgetState state, DesignState designState) {
     platform.setMethodCallHandler((call) async {
       if (call.method == 'addExpense') {
-        final categoryId = int.parse(call.arguments.toString());
+        final categoryId = int.tryParse(call.arguments.toString());
         _logger.debug("Called addExpense with '$categoryId'", tag: "methodChannel");
+        await whenUnlocked();
         _logger.debug("Total ${state.rawCategories.length} categories available", tag: "methodChannel");
-        String categoryName = state.rawCategories.where((c) => c.category.id == categoryId).first.category.name;
+        final category = state.rawCategories.where((c) => c.category.id == categoryId).firstOrNull;
+        final context = navigatorKey.currentContext;
+        if (categoryId == null || category == null || context == null || !context.mounted) {
+          // Links can come from anywhere, e.g. from a widget showing a deleted category.
+          _logger.info("Ignored addExpense for an unknown category", tag: "methodChannel");
+          return;
+        }
+        final categoryName = category.category.name;
         _logger.debug("Called addExpense for '$categoryName'", tag: "methodChannel");
 
         bool res = await showExpenseDialog(
-          context: navigatorKey.currentContext!, 
+          context: context, 
           categoryId: categoryId, 
           category: categoryName, 
           accountId: state.settings.filterBudget, 
           bankAccounts: state.bankAccounts, 
           bankAccoutCount: state.bankAccounts.length,
           allowCamera: state.proStatusIsSet(mobileOnly: true),
-          overrideBankAccount: state.categories.where((c) => c.categoryId == categoryId).first.overrideBankAccount,
+          overrideBankAccount: state.categories.where((c) => c.categoryId == categoryId).firstOrNull?.overrideBankAccount,
         );
         if (res) {
           Navigator.of(navigatorKey.currentContext!).push(

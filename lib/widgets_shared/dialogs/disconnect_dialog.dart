@@ -17,7 +17,7 @@ Future<void> disconnectDialog(BuildContext context, BudgetState budgetState) asy
             style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
             onPressed: () async {
               final navigator = Navigator.of(context);
-              await budgetState.updateSharedDbUrl("none");
+              await budgetState.disconnectSharedDb();
               navigator.pop();
             },
             child: Text(I18n.translate("reallyDisconnect"))

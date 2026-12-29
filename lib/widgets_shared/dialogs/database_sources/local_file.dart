@@ -2,18 +2,15 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/models/budget_state.dart';
-import 'package:jne_household_app/shared_database/shared_database.dart';
-import 'package:jne_household_app/widgets_shared/dialogs/connect_shared_db_dialog.dart';
 
 Padding localFile (BuildContext context, BudgetState budgetState, Function handlePathSet) {
   final TextEditingController controller = TextEditingController();
 
   void openFilePicker() async {
-    String? selectedPath = (await FilePicker.platform.getDirectoryPath()).toString();
-    bool sharedDbExists = await checkRemoteDbExists(selectedPath);
-    if (selectedPath != "none" && context.mounted) {
-      await connectSharedDbDialog(context, budgetState, selectedPath, sharedDbExists);
-    }
+    // A content URI, as its successor returns on Android, cannot be synced to.
+    // ignore: deprecated_member_use
+    final selectedPath = await FilePicker.getDirectoryPath();
+    if (selectedPath != null) await handlePathSet(selectedPath);
   }
   
   return Padding(
@@ -30,7 +27,7 @@ Padding localFile (BuildContext context, BudgetState budgetState, Function handl
               controller.text = selectedPath;
             },
             onSubmitted: (selectedPath) async {
-              await handlePathSet();
+              if (selectedPath.trim().isNotEmpty) await handlePathSet(selectedPath.trim());
             },
           ),
         ),

@@ -1,90 +1,60 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:jne_household_app/helper/app_lock.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
-import 'package:jne_household_app/logger.dart';
 import 'package:jne_household_app/models/budget_state.dart';
-import 'package:jne_household_app/widgets_shared/settings/bank_account.dart';
-import 'package:local_auth/local_auth.dart';
+import 'package:jne_household_app/screens_shared/settings/settings_widgets.dart';
 import 'package:provider/provider.dart';
 
-class SettingsAccountsScreen extends StatefulWidget {
+class SettingsAccountsScreen extends StatelessWidget {
   const SettingsAccountsScreen({super.key});
 
-  @override
-  State<SettingsAccountsScreen> createState() => _SettingsAccountsScreenState();
-}
+  Map<String, String> _filters(BudgetState budgetState) => {
+    "*": I18n.translate("allAcc"),
+    for (final account in budgetState.bankAccounts)
+      if (!account.isCreditCard)
+        "${account.id}": account.name == "__undefined_account_name__" ? I18n.translate("unassignedAccount") : account.name,
+  };
 
-class _SettingsAccountsScreenState extends State<SettingsAccountsScreen> {
-  final LocalAuthentication auth = LocalAuthentication();
+  Future<void> _pickFilter(BuildContext context, BudgetState budgetState) async {
+    final filter = await showChoice(
+      context,
+      title: I18n.translate("filterBankAccount"),
+      items: _filters(budgetState),
+      value: budgetState.settings.filterBudget,
+    );
+    if (filter != null) await budgetState.updateFilter(filter);
+  }
+
+  /// Only someone who can unlock the device may change the lock.
+  Future<void> _setLock(BuildContext context, BudgetState budgetState, bool value) async {
+    if (await confirmIdentity()) await budgetState.updateLockApp(value);
+  }
 
   @override
   Widget build(BuildContext context) {
     final budgetState = Provider.of<BudgetState>(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(I18n.translate("settingsCategoryAccounts")),
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-        child: Column(
-          children: [
-            if (budgetState.bankAccounts.length > 1)
-            Card(
-              child: BankAccount(budgetState: budgetState)
+    return SettingsPage(
+      title: I18n.translate("settingsCategoryAccounts"),
+      children: [
+        SettingsGroup(children: [
+          if (budgetState.bankAccounts.length > 1)
+            SettingsRow(
+              icon: Icons.account_balance_wallet_rounded,
+              title: I18n.translate("filterBankAccount"),
+              subtitle: _filters(budgetState)[budgetState.settings.filterBudget],
+              onTap: () => _pickFilter(context, budgetState),
             ),
-            if (Platform.isAndroid || Platform.isIOS)
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 4.0),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        I18n.translate("lockApp"),
-                        style: Theme.of(context).textTheme.bodyLarge,
-                      )
-                    ),
-                    Switch(
-                      value: budgetState.settings.lockApp,
-                      onChanged: (value) async {
-                        try {
-                          bool supported = await auth.isDeviceSupported();
-                          bool biometricAvailable = await auth.canCheckBiometrics;
-                          final isBiometricAvailable = biometricAvailable || supported;
-                          if (isBiometricAvailable) {
-                            bool authenticated = await auth.authenticate(
-                              localizedReason: I18n.translate("authRequired"),
-                              options: const AuthenticationOptions(
-                                useErrorDialogs: true,
-                                stickyAuth: true,
-                              ),
-                            );
-                            if (authenticated) {
-                              setState(() {
-                                budgetState.updateLockApp(value);
-                              });
-                            }
-                          }
-                        } catch (e) {
-                          Logger().warning("User authentication failed: $e", tag: "auth");
-                          if (!context.mounted) return;
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(content: Text(I18n.translate("authFailed", placeholders: {'error': e.toString()}))),
-                          );
-                        }
-                      },
-                      activeThumbColor: Colors.green,
-                    )
-                  ],
-                )
-              )
+          if (Platform.isAndroid || Platform.isIOS)
+            SettingsSwitch(
+              title: I18n.translate("lockApp"),
+              value: budgetState.settings.lockApp,
+              onChanged: (value) => _setLock(context, budgetState, value),
             ),
-          ]
-        )
-      ),
+        ]),
+      ],
     );
   }
 }

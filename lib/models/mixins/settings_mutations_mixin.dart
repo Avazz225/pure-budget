@@ -1,7 +1,6 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
-import 'package:jne_household_app/database_helper.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
 import 'package:jne_household_app/models/bankaccount.dart';
 import 'package:jne_household_app/models/settings.dart';
@@ -13,7 +12,6 @@ mixin SettingsMutationsMixin on ChangeNotifier {
   // ── State accessors ───────────────────────────────────────────────────────
   Settings get settings;
   double get totalBudget;
-  set totalBudget(double v);
   List<BankAccount> get bankAccounts;
   bool get sharedDbConnected;
   set sharedDbConnected(bool v);
@@ -21,6 +19,8 @@ mixin SettingsMutationsMixin on ChangeNotifier {
   // ── Methods this mixin calls on BudgetState / SyncMixin ───────────────────
   Future<void> reloadData();
   Future<void> loadBudgets({int? overrideRange});
+  Future<void> loadBankAccounts();
+  void updateTotalSpentWidget();
   void calcNotAssignedBudget();
   Future<void> saveWidgetData(String id, dynamic data);
   Future<bool> initSharedDb();
@@ -53,7 +53,8 @@ mixin SettingsMutationsMixin on ChangeNotifier {
     settings.currency = cur;
     await settings.save();
     notifyListeners();
-    saveWidgetData("settings.currency", settings.currency);
+    saveWidgetData("currency", settings.currency);
+    updateTotalSpentWidget();
   }
 
   Future<void> updateInclude(bool include) async {
@@ -79,9 +80,9 @@ mixin SettingsMutationsMixin on ChangeNotifier {
   Future<void> updateUseBalance(bool use) async {
     settings.useBalance = use;
     await settings.save();
-    final ret = await DatabaseHelper().getTotalBudget(settings.filterBudget);
-    totalBudget = ret['totalIncome'] + (settings.useBalance ? ret['totalBalance'] : 0);
+    await loadBankAccounts();
     calcNotAssignedBudget();
+    updateTotalSpentWidget();
     notifyListeners();
     saveWidgetData("totalBudget", totalBudget);
   }
@@ -96,7 +97,7 @@ mixin SettingsMutationsMixin on ChangeNotifier {
     settings.showAvailableBudget = available;
     await settings.save();
     notifyListeners();
-    saveWidgetData("settings.showAvailableBudget", available ? "true" : "false");
+    updateTotalSpentWidget();
     saveWidgetData(
       "totalConnector",
       settings.showAvailableBudget ? I18n.translate("availableStr") : I18n.translate("spentStr"),
@@ -114,6 +115,7 @@ mixin SettingsMutationsMixin on ChangeNotifier {
       settings.showAvailableBudget ? I18n.translate("availableStr") : I18n.translate("spentStr"),
     );
     saveWidgetData("totalFrom", I18n.translate("from"));
+    updateTotalSpentWidget();
   }
 
   Future<void> updateTourCompleted(bool completed) async {
@@ -135,7 +137,7 @@ mixin SettingsMutationsMixin on ChangeNotifier {
       }
     } else {
       const keys = [
-        'encryption_key',
+        'encryption_key', 'encryption_key_pending',
         'googleAccessToken', 'googleRefreshToken', 'googleDriveItemId',
         'iCloudAccessTokenJson', 'iCloudItemId',
         'oneDriveAccessTokenJson', 'oneDriveItemId',

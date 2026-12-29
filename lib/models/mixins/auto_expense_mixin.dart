@@ -1,11 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:jne_household_app/models/autoexpenses.dart';
-import 'package:jne_household_app/models/interval.dart';
 
 /// Recurring-expense (autoexpense) CRUD, including rate-payment variants.
 mixin AutoExpenseMixin on ChangeNotifier {
   // ── State accessors ───────────────────────────────────────────────────────
-  List<PBInterval> get budgetRanges;
   List<AutoExpense> get autoExpenses;
   List<AutoExpense> get moneyFlows;
   bool get sharedDbConnected;
@@ -19,33 +17,12 @@ mixin AutoExpenseMixin on ChangeNotifier {
 
   // ── Implementation ────────────────────────────────────────────────────────
 
-  Future<void> addRateAutoExpense(AutoExpense newAE) async {
-    if (budgetRanges.isEmpty) return;
-    await newAE.save(budgetRanges.first);
-    autoExpenses.add(newAE);
-    await loadBudgets();
-    notifyListeners();
-    if (sharedDbConnected && !syncInProgress) syncSharedDb();
-  }
+  Future<void> addRateAutoExpense(AutoExpense newAE) => addAutoExpense(newAE);
 
-  Future<void> updateOrDeleteRateAutoExpense(AutoExpense newAE) async {
-    if (newAE.amount == 0.0) {
-      newAE.delete();
-      autoExpenses.removeWhere((exp) => exp.id == newAE.id);
-    } else {
-      if (budgetRanges.isEmpty) return;
-      newAE.save(budgetRanges.first);
-      final index = autoExpenses.indexWhere((exp) => exp.id == newAE.id);
-      if (index != -1) autoExpenses[index] = newAE;
-    }
-    await loadBudgets();
-    notifyListeners();
-    if (sharedDbConnected && !syncInProgress) syncSharedDb();
-  }
+  Future<void> updateOrDeleteRateAutoExpense(AutoExpense newAE) => updateOrDeleteAutoExpense(newAE);
 
   Future<void> addAutoExpense(AutoExpense autoExp) async {
-    if (budgetRanges.isEmpty) return;
-    await autoExp.save(budgetRanges.first);
+    await autoExp.save();
     if (!autoExp.moneyFlow) {
       autoExpenses.add(autoExp);
     } else {
@@ -73,8 +50,7 @@ mixin AutoExpenseMixin on ChangeNotifier {
         }
       }
     } else {
-      if (budgetRanges.isEmpty) return;
-      await autoExp.save(budgetRanges.first);
+      await autoExp.save();
       if (index != -1) {
         if (!autoExp.moneyFlow) {
           autoExpenses[index] = autoExp;

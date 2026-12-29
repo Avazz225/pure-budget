@@ -66,7 +66,7 @@ Future <Color> openColorPickerDialog(BuildContext context, Color selectedColor) 
                   Navigator.of(context).pop();
                 },
               ),
-              TextButton(
+              FilledButton(
                 child: Text(I18n.translate("ok")),
                 onPressed: () {
                   returnColor = tempColor;

@@ -8,7 +8,7 @@ import 'package:jne_household_app/keys.dart';
 import 'package:jne_household_app/logger.dart';
 import 'package:jne_household_app/models/budget_state.dart';
 import 'package:jne_household_app/widgets_shared/dialogs/report_issue_dialog.dart';
-import 'package:mail_sender/mail_sender.dart';
+import 'package:jne_household_app/helper/report_mail.dart';
 import 'package:provider/provider.dart';
 import 'package:rate_my_app/rate_my_app.dart';
 
@@ -71,12 +71,7 @@ class _RateAppLauncherState extends State<RateAppLauncher> {
                 List<String> data = await showReportIssueDialog(context, budgetState);
                 if (data.length == 2) {
                   if (Platform.isAndroid || Platform.isIOS) {
-                    final mailSenderPlugin = MailSender();
-                    mailSenderPlugin.sendMail(
-                      recipient: [reportEmail],
-                      subject: data[0],
-                      body: data[1],
-                    );
+                    await sendReportMail(data[0], data[1]);
                   }
                 }
               }

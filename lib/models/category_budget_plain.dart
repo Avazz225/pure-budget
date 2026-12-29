@@ -1,5 +1,6 @@
 import 'package:jne_household_app/database_helper.dart';
 import 'package:jne_household_app/models/realized_category_budgets.dart';
+import 'package:sqflite/sqflite.dart';
 
 class CategoryBudgetPlain {
   int? id;
@@ -36,53 +37,44 @@ class CategoryBudgetPlain {
 
   Map<String, dynamic> toMap() {
     return {
-      if (overrideBankAccount != null) 'overrideBankAccount': overrideBankAccount,
-      "id": id,
+      // null has to be written too, it means "no override"
+      'overrideBankAccount': overrideBankAccount,
+      if (id != null) "id": id,
       'categoryId': categoryId,
       'accountId': accountId,
       'budget': budget
     };
   }
 
-  Future<void> save() async {
+  Future<void> save({DatabaseExecutor? dbObj}) => DatabaseHelper().transaction((db) async {
+    final helper = DatabaseHelper();
     final values = toMap();
     if (id == null) {
-      id = await DatabaseHelper().genericInsert("categoryBudgets", values);
+      id = await helper.genericInsert("categoryBudgets", values, dbObj: db);
     } else {
-      await DatabaseHelper().genericUpdate("categoryBudgets", values);
-
-      // get latest realized category budget and update its budget as well
-
-      RealizedCategoryBudgets rcb;
-      final result = await DatabaseHelper().genericSelect(
-        'realizedCategoryBudgets',
-        filter: 'categoryId = ? AND accountId = ?',
-        filterArgs: [categoryId, accountId],
-        order: 'intervalId DESC',
-        limit: 1
-      );
-
-      if (result.isNotEmpty) {
-        rcb = RealizedCategoryBudgets(result.first);
-        rcb.budget = budget;
-      } else {
-        final currentIntervalId = (await DatabaseHelper().genericSelect(
-          'intervals',
-          filter: "accountId = ?",
-          filterArgs: [accountId],
-          order: "id DESC",
-          limit: 1
-        )).first['id'];
-        rcb = RealizedCategoryBudgets({
-          'intervalId': currentIntervalId,
-          'accountId': accountId,
-          'budget': budget,
-          'categoryId': categoryId
-        });
-      }
-      await rcb.save();
+      await helper.genericUpdate("categoryBudgets", values, dbObj: db);
     }
-  }
+
+    // The running interval shows its own copy of the budget
+    final interval = await helper.genericSelect('intervals', filter: "accountId = ?", filterArgs: [accountId], order: "id DESC", onlyFirst: true, dbObj: db);
+    if (interval == null) return;
+
+    final snapshot = await helper.genericSelect(
+      'realizedCategoryBudgets',
+      filter: 'categoryId = ? AND accountId = ? AND intervalId = ?',
+      filterArgs: [categoryId, accountId, interval['id']],
+      onlyFirst: true,
+      dbObj: db
+    );
+    final rcb = RealizedCategoryBudgets(snapshot ?? {
+      'intervalId': interval['id'],
+      'accountId': accountId,
+      'budget': budget,
+      'categoryId': categoryId
+    });
+    rcb.budget = budget;
+    await rcb.save(dbObj: db);
+  }, dbObj: dbObj);
 
   Future<void> delete() async {
     await DatabaseHelper().genericDelete("categoryBudgets", id!);

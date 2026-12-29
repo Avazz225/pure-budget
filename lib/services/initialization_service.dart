@@ -17,6 +17,16 @@ class InitializationData {
 }
 
 class InitializationService {
+  /// A failing job must never keep the app from starting.
+  static Future<bool> _runJobs(DatabaseHelper dbHelper) async {
+    try {
+      return await backgroundJobs(dbHelper: dbHelper);
+    } catch (e, stack) {
+      Logger().error("Background jobs failed: $e\n$stack", tag: "initialization Service");
+      return false;
+    }
+  }
+
   static Future<InitializationData> initializeApp() async {
     // set language
     final defaultLocale = PlatformDispatcher.instance.locale;
@@ -29,17 +39,20 @@ class InitializationService {
     // get settings
     Settings settings = await dbHelper.getSettings();
 
-    bool newInterval = await checkNewInterval(dbHelper: dbHelper);
-
-    if (settings.sharedDbUrl == "none" && newInterval) {
+    if (settings.sharedDbUrl == "none" && await checkNewInterval(dbHelper: dbHelper)) {
       // execute asnyc jobs
       Logger().debug("Processing background jobs", tag: "initialization Service");
-      await backgroundJobs(dbHelper: dbHelper, lastAutoExpenseRun: settings.lastAutoExpenseRun);
+      await _runJobs(dbHelper);
       Logger().debug("Processing background jobs done.", tag: "initialization Service");
     }
 
     // refresh settings
     settings = await dbHelper.getSettings();
+
+    // Load language settings (if set manually), before the widget texts are built
+    if (settings.language != "auto") {
+      await I18n.load(settings.language);
+    }
 
     // update filter
     String filter = settings.filterBudget;
@@ -51,11 +64,14 @@ class InitializationService {
     final bankAccounts = await dbHelper.getBankAccounts(moneyFlows);
     if (bankAccounts.where((acc) => acc.id.toString() == filter).isEmpty){
       filter = "*";
+      if (settings.filterBudget != filter) {
+        // The filtered account no longer exists
+        settings.filterBudget = filter;
+        await settings.save();
+      }
     }
     final categories = await dbHelper.getCategories(filter);
     final autoExpenses = await dbHelper.getAutoExpenses();
-    final budgetRow = await dbHelper.getTotalBudget(filter);
-    final totalBalance = (budgetRow[settings.useBalance ? 'totalBalance' : 'totalIncome'] as num? ?? 0).toDouble();
     
     Map<String, dynamic> resetInfo;
 
@@ -76,7 +92,7 @@ class InitializationService {
 
     // Initialize BudgetState
     final budgetState = await BudgetState.initialize(
-      totalBudget: totalBalance,
+      totalBudget: 0, // calculated by initialize
       rawCategories: categories,
       resetInfo: resetInfo,
       autoExpenses: autoExpenses,
@@ -86,20 +102,8 @@ class InitializationService {
       settings: settings
     );
 
-    if (settings.sharedDbUrl != "none" && newInterval) {
-      await budgetState.syncSharedDb(manual: true);
-      Logger().debug("Processing background jobs", tag: "initialization Service");
-      bool didChanges = await backgroundJobs(dbHelper: dbHelper, lastAutoExpenseRun: settings.lastAutoExpenseRun);
-      Logger().debug("Processing background jobs done.", tag: "initialization Service");
-      if (didChanges) {
-        budgetState.syncSharedDb(manual: true);
-      }
-    }
-
-    // Load language settings (if set manually)
-    if (settings.language != "auto") {
-      await I18n.load(settings.language, saveWidgetData: budgetState.saveWidgetData);
-    }
+    // With a shared database, BudgetState.syncAndRunJobs starts the new interval
+    // after the first frame: it has to sync before, and the network may be slow.
 
     Map<String, dynamic> designData = await dbHelper.genericSelect("design", onlyFirst: true);
 
@@ -123,6 +127,7 @@ class InitializationService {
       goMobileBannerDismissed: designData["goMobileBannerDismissed"] == 1,
       liquidGlassMode: designData["liquidGlassMode"] == 1,
       navBarStyle: designData["navBarStyle"] as int,
+      themeMode: designData["themeMode"] as int? ?? 0,
     );
 
     // Initialize date formatting

@@ -1,62 +1,74 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:http/http.dart' as http;
 import 'package:jne_household_app/services/remote/auth.dart';
 import 'package:jne_household_app/services/remote/one_drive_auth_code_server.dart';
 import 'package:jne_household_app/keys.dart';
 import 'package:jne_household_app/logger.dart';
+import 'package:jne_household_app/shared_database/storage_backend.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
-class OneDriveConnector {
-  static OneDriveConnector? _instance;
+const _requestTimeout = Duration(seconds: 20);
+
+class OneDriveConnector implements StorageBackend {
+  static const _itemIdKey = "oneDriveItemId";
+  static const _tokenKey = "oneDriveAccessTokenJson";
+  static const _driveUrl = "https://graph.microsoft.com/v1.0/me/drive";
+
+  static final OneDriveConnector _instance = OneDriveConnector._internal();
   static String? _accessToken;
   final _logger = Logger();
 
+  @visibleForTesting
+  http.Client client = http.Client();
+
   OneDriveConnector._internal();
 
-  factory OneDriveConnector() {
-    _instance ??= OneDriveConnector._internal();
-    return _instance!;
+  factory OneDriveConnector() => _instance;
+
+  /// Forgets the current account, e.g. after disconnecting.
+  static void reset() => _accessToken = null;
+
+  AuthorizationCodeGrantServerFlow _createFlow() => AuthorizationCodeGrantServerFlow(
+    clientId: getOneDriveClientId(),
+    clientSecret: "",
+    scopes: ["Files.ReadWrite.All", "User.Read", "offline_access"],
+    userPrompt: _promptUserForConsent,
+    httpClient: client,
+  );
+
+  /// Signs in on request of the user, opening the consent page if necessary.
+  Future<void> init() async {
+    reset();
+    try {
+      await _restoreSession();
+    } on SignInRequiredException {
+      final credentials = await _createFlow().run();
+      _accessToken = credentials.accessToken;
+      await saveKey(credentials.toJsonString(), _tokenKey);
+    }
   }
 
-  Future<void> init() async {
-    final flow = AuthorizationCodeGrantServerFlow(
-      clientId: getOneDriveClientId(),
-      clientSecret: "",
-      scopes: ["Files.ReadWrite.All", "User.Read", "offline_access"],
-      userPrompt: _promptUserForConsent
-    );
-
+  /// Uses the stored credentials. Never opens a sign-in page: this also runs in
+  /// the background, where a missing connection must not lead to one.
+  Future<void> _restoreSession() async {
+    // An error while reading is not the same as a missing sign-in.
+    final storedToken = await loadKey(_tokenKey);
+    final AccessCredentials credentials;
     try {
-      final savedToken = jsonDecode(await loadKey("oneDriveAccessTokenJson"));
-      final tokenManager = TokenManager(
-        AccessCredentials(
-          accessToken: savedToken['accessToken'], 
-          expiry: DateTime.parse(savedToken['expiry']), 
-          refreshToken: savedToken['refreshToken']
-        ), 
-        flow
+      final stored = jsonDecode(storedToken);
+      credentials = AccessCredentials(
+        accessToken: stored['accessToken'],
+        expiry: DateTime.parse(stored['expiry']),
+        refreshToken: stored['refreshToken'],
       );
-
-      if (savedToken != "") {
-        _logger.debug("Token is present", tag: "oneDrive");
-        _accessToken = await tokenManager.getAccessToken();
-
-        _logger.debug("Access token loaded.", tag: "oneDrive");
-      } else {
-        _logger.debug("No token present", tag: "auth");
-        final credentials = await flow.run();
-        _accessToken = credentials.accessToken;
-        await saveKey(credentials.toJsonString(), "oneDriveAccessTokenJson");
-      }
-    } catch (e) {
-      _logger.info("Failed to load token: $e", tag: "oneDrive");
-
-      final credentials = await flow.run();
-      _accessToken = credentials.accessToken;
-      await saveKey(credentials.toJsonString(), "oneDriveAccessTokenJson");
+    } catch (_) {
+      throw const SignInRequiredException();
     }
+    _accessToken = await TokenManager(credentials, _createFlow()).getAccessToken();
+    _logger.debug("Access token loaded.", tag: "oneDrive");
   }
 
   Future<void> _promptUserForConsent(authUrl) async {
@@ -68,11 +80,14 @@ class OneDriveConnector {
   }
 
   Future<List<dynamic>> readDirectoryAndFiles(String folderId) async {
-    final uri = folderId.isEmpty
-        ? Uri.parse("https://graph.microsoft.com/v1.0/me/drive/root/children")
-        : Uri.parse("https://graph.microsoft.com/v1.0/me/drive/items/$folderId/children");
-    final response = await _authenticatedGet(uri);
-    return response["value"] as List<dynamic>;
+    String? url = folderId.isEmpty ? "$_driveUrl/root/children" : "$_driveUrl/items/$folderId/children";
+    final items = <dynamic>[];
+    while (url != null) {
+      final page = jsonDecode((await _send("GET", Uri.parse(url))).body);
+      items.addAll(page["value"]);
+      url = page["@odata.nextLink"];
+    }
+    return items;
   }
 
   Future<List<dynamic>> readDirectory(String folderId) async {
@@ -80,85 +95,91 @@ class OneDriveConnector {
     return allItems.where((item) => item.containsKey("folder")).toList();
   }
 
-  Future<void> downloadFile(String fileName, File localFile, String folderUrl) async {
-    String itemId = await loadKey("oneDriveItemId");
-    if (itemId == "") {
-      await getItemId(folderUrl, fileName);
-      itemId = await loadKey("oneDriveItemId");
-    }
+  static Uri _fileInFolder(String path, [String suffix = ""]) =>
+      Uri.parse("$_driveUrl/items/${path.replaceFirst("onedrive://", "")}:/$sharedDbName$suffix");
 
-    final downloadUrl = "https://graph.microsoft.com/v1.0/me/drive/items/$itemId/content";
-    final response = await http.get(Uri.parse(downloadUrl), headers: await _authHeaders(false));
-
-    await localFile.writeAsBytes(response.bodyBytes);
+  Future<String> _itemId(String path) async {
+    final stored = await loadKey(_itemIdKey);
+    if (stored != "") return stored;
+    if (!await exists(path)) throw const RemoteFileMissingException();
+    return loadKey(_itemIdKey);
   }
 
-  Future<void> uploadFile(String folderId, File localFile, String fileName, {bool overwrite = true}) async {
-    folderId = folderId.replaceFirst("onedrive://", "");
-    fileName = fileName.replaceAll("/", "");
-    
-    final itemId = await loadKey("oneDriveItemId");
-    final uri = (itemId != "") ?
-      Uri.parse("https://graph.microsoft.com/v1.0/me/drive/items/$itemId/content")
-      :
-      Uri.parse("https://graph.microsoft.com/v1.0/me/drive/items/$folderId:/$fileName:/content");
-
-    http.Response response = await _authenticatedPut(uri, localFile);
-    if (itemId == "") {
-      String id = jsonDecode(response.body)['id'];
-      await saveKey(id, "oneDriveItemId");
+  Future<String> _revision(String itemId) async {
+    try {
+      final item = jsonDecode((await _send("GET", Uri.parse("$_driveUrl/items/$itemId"))).body);
+      return item["eTag"] ?? "";
+    } on StorageStatusException catch (e) {
+      if (e.statusCode == 404) throw const RemoteFileMissingException();
+      rethrow;
     }
   }
 
-  Future<void> getItemId(String folderId, String fileName) async {
-    folderId = folderId.replaceFirst("onedrive://", "");
-    fileName = fileName.replaceFirst("/", "");
+  @override
+  Future<bool> exists(String path) async {
+    // Addresses the file directly: listings of large folders are split.
+    try {
+      final item = jsonDecode((await _send("GET", _fileInFolder(path))).body);
+      await saveKey(item["id"], _itemIdKey);
+      return true;
+    } on StorageStatusException catch (e) {
+      if (e.statusCode != 404) rethrow;
+      await deleteKey(_itemIdKey);
+      return false;
+    }
+  }
 
-    final items = await readDirectoryAndFiles(folderId);
-    for (dynamic item in items) {
-      if (item["name"] == fileName) {
-        await saveKey(item["id"], "oneDriveItemId");
+  @override
+  Future<RemoteFile> download(String path) async {
+    final itemId = await _itemId(path);
+    // Read first: a change during the download is then noticed by the upload.
+    final revision = await _revision(itemId);
+    final response = await _send("GET", Uri.parse("$_driveUrl/items/$itemId/content"), timeout: null);
+    return RemoteFile(response.bodyBytes, revision);
+  }
+
+  @override
+  Future<void> upload(String path, Uint8List data, {required String? expectedRevision}) async {
+    try {
+      if (expectedRevision == null) {
+        final response = await _send(
+          "PUT", _fileInFolder(path, ":/content?@microsoft.graph.conflictBehavior=fail"), body: data, timeout: null,
+        );
+        await saveKey(jsonDecode(response.body)["id"], _itemIdKey);
+        return;
       }
+      final itemId = await _itemId(path);
+      if (await _revision(itemId) != expectedRevision) throw const RemoteChangedException();
+      await _send(
+        "PUT",
+        Uri.parse("$_driveUrl/items/$itemId/content"),
+        body: data,
+        headers: {if (expectedRevision != "") "If-Match": expectedRevision},
+        timeout: null,
+      );
+    } on StorageStatusException catch (e) {
+      if (e.statusCode == 409 || e.statusCode == 412) throw const RemoteChangedException();
+      rethrow;
     }
-  } 
-
-  Future<bool> checkExistence(String folderId, String fileName) async {
-    folderId = folderId.replaceFirst("onedrive://", "");
-    fileName = fileName.replaceFirst("/", "");
-    final items = await readDirectoryAndFiles(folderId);
-    bool result = items.any((item) => item["name"] == fileName);
-    return result;
   }
 
-  Future<Map<String, dynamic>> _authenticatedGet(Uri uri) async {
-    final response = await http.get(uri, headers: await _authHeaders(false));
-    if (response.statusCode != 200) {
-      throw Exception("Failed to fetch data: ${response.body}");
+  // Transfers have no limit here, the caller limits them as a whole.
+  Future<http.Response> _send(String method, Uri uri, {
+    Uint8List? body, Map<String, String> headers = const {}, Duration? timeout = _requestTimeout,
+  }) => withRetry(() async {
+    await _restoreSession();
+    final request = http.Request(method, uri)
+      ..headers.addAll({"Authorization": "Bearer $_accessToken", ...headers});
+    if (body != null) {
+      request.headers["Content-Type"] = "application/octet-stream";
+      request.bodyBytes = body;
     }
-    return jsonDecode(response.body);
-  }
-
-  Future<http.Response> _authenticatedPut(Uri uri, File data) async {
-    final fileBytes = await data.readAsBytes();
-    final response = await http.put(uri, headers: await _authHeaders(true), body: fileBytes);
-    if (response.statusCode >= 400) {
-      throw Exception("Failed to upload file: ${response.body}");
-    }
+    final pending = client.send(request).then(http.Response.fromStream);
+    final response = await (timeout == null ? pending : pending.timeout(timeout));
+    if (response.statusCode == 401) throw const SignInRequiredException();
+    if (response.statusCode >= 400) throw StorageStatusException(response.statusCode);
     return response;
-  }
-
-  Future<Map<String, String>> _authHeaders(put) async {
-    await init();
-    if (_accessToken == null) {
-      throw Exception("Access token not available.");
-    }
-    if (put) {
-      return {"Authorization": "Bearer $_accessToken", "Content-Type": "application/octet-stream"};
-    } else {
-      return {"Authorization": "Bearer $_accessToken"};
-    }
-  }
-
+  });
 }
 
 String getOneDriveClientId() => oneDriveClientId;

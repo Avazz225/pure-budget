@@ -11,7 +11,6 @@ mixin BankAccountMixin on ChangeNotifier {
   // ── State accessors ───────────────────────────────────────────────────────
   Settings get settings;
   double get totalBudget;
-  set totalBudget(double v);
   List<BankAccount> get bankAccounts;
   List<AutoExpense> get moneyFlows;
   int get range;
@@ -46,8 +45,10 @@ mixin BankAccountMixin on ChangeNotifier {
     final description = "$spenderName ${I18n.translate("to")} $receiverName";
     final date = formatForSqlite(DateTime.now());
 
-    await Expense({"description": description, "categoryId": -1, "amount": amount, "accountId": spenderId, "date": date}).save();
-    await Expense({"description": description, "categoryId": -1, "amount": -amount, "accountId": receiverId, "date": date}).save();
+    await DatabaseHelper().transaction((db) async {
+      await Expense({"description": description, "categoryId": -1, "amount": amount, "accountId": spenderId, "date": date}).save(dbObj: db);
+      await Expense({"description": description, "categoryId": -1, "amount": -amount, "accountId": receiverId, "date": date}).save(dbObj: db);
+    });
 
     await loadBudgets();
     notifyListeners();
@@ -55,9 +56,7 @@ mixin BankAccountMixin on ChangeNotifier {
   }
 
   Future<void> addBankAccount(Map<String, dynamic> acc) async {
-    acc['id'] = await DatabaseHelper().insertBankAccount(acc);
     final newAcc = BankAccount(
-      id: acc['id'],
       name: acc['name'],
       description: acc['description'],
       balance: acc['balance'],
@@ -66,15 +65,15 @@ mixin BankAccountMixin on ChangeNotifier {
       budgetResetDay: acc['budgetResetDay'],
       lastSavingRun: "none",
       transfers: 0,
-      isCreditCard: acc['isCreditCard'] == 1,
+      isCreditCard: dbBool(acc['isCreditCard']),
       refillsFrom: acc['refillsFrom'],
       refillPrincipleMode: acc['refillPrincipleMode'],
     );
-    await newAcc.save();
+    await DatabaseHelper().transaction((db) async {
+      newAcc.id = await DatabaseHelper().insertBankAccount(newAcc.toMap(), dbObj: db);
+      await newAcc.save(dbObj: db);
+    });
     bankAccounts.add(newAcc);
-
-    final ret = await DatabaseHelper().getTotalBudget(settings.filterBudget);
-    totalBudget = ((ret['totalIncome'] as num? ?? 0) + (settings.useBalance ? (ret['totalBalance'] as num? ?? 0) : 0)).toDouble();
 
     await loadRanges();
     await loadBankAccounts();
@@ -96,7 +95,7 @@ mixin BankAccountMixin on ChangeNotifier {
       budgetResetDay: acc['budgetResetDay'],
       lastSavingRun: acc['lastSavingRun'],
       transfers: getTransfers(id),
-      isCreditCard: acc['isCreditCard'] == 1,
+      isCreditCard: dbBool(acc['isCreditCard']),
       refillsFrom: acc['refillsFrom'],
       refillPrincipleMode: acc['refillPrincipleMode'],
     );
@@ -105,15 +104,14 @@ mixin BankAccountMixin on ChangeNotifier {
     if (delete && targetAccount.id != -1) {
       await DatabaseHelper().deleteBankAccount(targetAccount.id!);
       if (index != -1) bankAccounts.removeAt(index);
-      if (settings.filterBudget == targetAccount.id.toString()) settings.filterBudget = "*";
-      targetAccount.delete();
+      if (settings.filterBudget == targetAccount.id.toString()) {
+        settings.filterBudget = "*";
+        await settings.save();
+      }
     } else {
       await targetAccount.save();
       if (index != -1) bankAccounts[index] = targetAccount;
     }
-
-    final ret = await DatabaseHelper().getTotalBudget(settings.filterBudget);
-    totalBudget = ((ret['totalIncome'] as num? ?? 0) + (settings.useBalance ? (ret['totalBalance'] as num? ?? 0) : 0)).toDouble();
 
     await loadMoneyFlows();
     await loadRanges();        // must come before loadBankAccounts (which needs budgetRanges)
@@ -122,6 +120,13 @@ mixin BankAccountMixin on ChangeNotifier {
     notifyListeners();
     saveWidgetData("totalBudget", totalBudget);
     if (sharedDbConnected && !syncInProgress) syncSharedDb();
+  }
+
+  /// The account with its current values. [bankAccounts] holds the ones of the
+  /// selected period, which must not be saved back.
+  Future<BankAccount> getCurrentBankAccount(int accountId) async {
+    final accounts = await DatabaseHelper().getBankAccounts(moneyFlows);
+    return accounts.firstWhere((acc) => acc.id == accountId);
   }
 
   double getTransfers(int accountId) {

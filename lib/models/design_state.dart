@@ -23,6 +23,7 @@ class DesignState extends ChangeNotifier {
   bool goMobileBannerDismissed; // user permanently closed the go-mobile banner
   bool liquidGlassMode; // Pro: translucent "liquid glass" look for key surfaces
   int navBarStyle; // bottom navigation bar style (0 = pill, 1 = classic)
+  ThemeMode themeMode; // system, light or dark
 
   DesignState._({
     required this.layoutMainVertical,
@@ -44,6 +45,7 @@ class DesignState extends ChangeNotifier {
     required this.goMobileBannerDismissed,
     required this.liquidGlassMode,
     required this.navBarStyle,
+    this.themeMode = ThemeMode.system,
   });
 
   factory DesignState({
@@ -66,6 +68,7 @@ class DesignState extends ChangeNotifier {
     required bool goMobileBannerDismissed,
     required bool liquidGlassMode,
     required int navBarStyle,
+    int themeMode = 0,
   }) {
     return DesignState._(
       layoutMainVertical: layoutMainVertical,
@@ -87,6 +90,7 @@ class DesignState extends ChangeNotifier {
       goMobileBannerDismissed: goMobileBannerDismissed,
       liquidGlassMode: liquidGlassMode,
       navBarStyle: navBarStyle,
+      themeMode: ThemeMode.values[themeMode],
     );
   }
 
@@ -110,6 +114,7 @@ class DesignState extends ChangeNotifier {
     required bool goMobileBannerDismissed,
     required bool liquidGlassMode,
     required int navBarStyle,
+    int themeMode = 0,
   }) {
     return DesignState(
       layoutMainVertical: layoutMainVertical,
@@ -131,6 +136,7 @@ class DesignState extends ChangeNotifier {
       goMobileBannerDismissed: goMobileBannerDismissed,
       liquidGlassMode: liquidGlassMode,
       navBarStyle: navBarStyle,
+      themeMode: themeMode,
     );
   }
 
@@ -190,6 +196,12 @@ class DesignState extends ChangeNotifier {
   Future<void> updateLiquidGlassMode(bool value) async {
     liquidGlassMode = value;
     await DatabaseHelper().updateDesign("liquidGlassMode", value ? 1 : 0);
+    notifyListeners();
+  }
+
+  Future<void> updateThemeMode(ThemeMode mode) async {
+    themeMode = mode;
+    await DatabaseHelper().updateDesign("themeMode", mode.index);
     notifyListeners();
   }
 
