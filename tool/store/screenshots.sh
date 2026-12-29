@@ -14,6 +14,10 @@ export FLUTTER_ROOT
 material="$FLUTTER_ROOT/bin/cache/artifacts/material_fonts"
 [ -f "$material/Roboto-Bold.ttf" ] || { echo "No fonts in $material" >&2; exit 1; }
 
+# the arrow between two accounts is not part of Roboto
+PB_SYMBOLS="$(fc-match -f '%{file}' ':charset=2192')"
+export PB_SYMBOLS
+
 languages=("$@")
 if [ ${#languages[@]} -eq 0 ]; then
   mapfile -t languages < <(python3 -c 'import json; print("\n".join(json.load(open("tool/store/strings.json"))))')

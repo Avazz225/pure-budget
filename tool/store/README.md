@@ -7,7 +7,8 @@
 Draws real app pages with sample data (no device, no ads), then frames them.
 Texts and sample names per language are in `strings.json`; a new language only
 needs an entry there. The sample household stays within the free version, the
-forecast is marked as Pro. Needs Python 3 with Pillow; fonttools, Noto Sans CJK
+forecast is marked as Pro. Needs Python 3 with Pillow and
+fontconfig (`fc-match`, for the arrow that Roboto lacks); fonttools, Noto Sans CJK
 and Noto Sans Devanagari for hi, ja, ko and zh.
 
 Google Play images go to `fastlane/metadata/android/<locale>/images` and Windows

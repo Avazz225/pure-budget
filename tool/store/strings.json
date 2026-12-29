@@ -14,7 +14,7 @@
       "8_dark": "Auch im dunklen Modus"
     },
     "names": {},
-    "csv": "Buchungstag;Beguenstigter/Zahlungspflichtiger;Verwendungszweck;Betrag;Waehrung\n11.12.2026;Wochenmarkt am Platz;Kartenzahlung;-12,50;EUR\n10.12.2026;Kino am Markt;Kartenzahlung;-24,00;EUR\n10.12.2026;Baumarkt;Kartenzahlung;-80,00;EUR\n09.12.2026;Buchladen;Kartenzahlung;-15,00;EUR\n01.12.2026;Arbeitgeber;Gehalt;2.400,00;EUR\n"
+    "csv": "Buchungstag;Beguenstigter/Zahlungspflichtiger;Verwendungszweck;Betrag;Waehrung\n11.12.2026;Wochenmarkt am Platz;Kartenzahlung;-12,50;EUR\n10.12.2026;Kino am Markt;Kartenzahlung;-24,00;EUR\n10.12.2026;Baumarkt;Kartenzahlung;-80,00;EUR\n09.12.2026;Buchladen;Kartenzahlung;-15,00;EUR\n08.12.2026;Tanken Stadtring;Kartenzahlung;-44,90;EUR\n07.12.2026;Bäcker am Eck;Kartenzahlung;-5,60;EUR\n05.12.2026;Schwimmbad;Kartenzahlung;-18,00;EUR\n01.12.2026;Arbeitgeber;Gehalt;2.400,00;EUR\n"
   },
   "en": {
     "currency": "$",
@@ -31,11 +31,11 @@
       "8_dark": "Dark mode included"
     },
     "names": {
-      "Girokonto": "Checking", "Haushaltskonto": "Household", "Haushaltsgeld": "Household money",
+      "Girokonto": "Checking", "Haushaltskonto": "Household", "Haushaltsgeld": "Household money", "Urlaubskasse": "Vacation fund",
       "Lebensmittel": "Groceries", "Freizeit": "Leisure", "Mobilität": "Transportation", "Abos": "Subscriptions", "Wohnen": "Housing",
       "Miete": "Rent", "Versicherungen": "Insurance", "Strom": "Electricity", "Internet": "Internet",
       "Wocheneinkauf": "Weekly groceries", "Wochenmarkt": "Farmers market", "Bäcker": "Bakery", "Kino": "Movies", "Tanken": "Gas"
     },
-    "csv": "Date,Payee,Description,Amount\n12/11/2026,Farmers Market,Card payment,-12.50\n12/10/2026,City Cinema,Card payment,-24.00\n12/10/2026,Hardware Store,Card payment,-80.00\n12/09/2026,Book Store,Card payment,-15.00\n12/01/2026,Employer,Salary,2400.00\n"
+    "csv": "Date,Payee,Description,Amount\n12/11/2026,Farmers Market,Card payment,-12.50\n12/10/2026,City Movies,Card payment,-24.00\n12/10/2026,Hardware Store,Card payment,-80.00\n12/09/2026,Book Store,Card payment,-15.00\n12/08/2026,Gas Station,Card payment,-44.90\n12/07/2026,Corner Bakery,Card payment,-5.60\n12/05/2026,Swimming Pool,Card payment,-18.00\n12/01/2026,Employer,Salary,2400.00\n"
   }
 }
