@@ -1,0 +1,40 @@
+Pure Budget to aplikacja do prowadzenia budżetu domowego i kontroli wydatków. Od razu widzisz, ile możesz jeszcze wydać w tym miesiącu. Bez rejestracji i bez dostępu do Twojego konta bankowego. Dane finansowe są zapisane na Twoim urządzeniu.
+
+ZAPISUJ WYDATKI W KILKA SEKUND
+Wpisz kwotę, wybierz kategorię i gotowe. Pomyłka? Po prostu ją cofnij. Dzięki widżetom dodasz wydatek prosto z ekranu głównego.
+
+BUDŻET POD KONTROLĄ
+• Budżet dla każdej kategorii, z opcjonalnym przeniesieniem reszty na kolejny okres
+• Statystyki według miesiąca, historii i kategorii
+• Wyszukiwanie i filtry dla wszystkich wpisów
+
+PLANUJ STAŁE KOSZTY I RATY
+Aplikacja automatycznie księguje czynsz, ubezpieczenia, abonamenty i raty. Dzięki temu wiesz, jaka część budżetu jest już zajęta.
+
+IMPORTUJ WYCIĄGI BANKOWE
+Pobierz historię operacji z bankowości internetowej jako plik CSV i zaimportuj ją. Pure Budget rozpoznaje kolumny i duplikaty, a każdy import można w całości cofnąć. Plik jest odczytywany tylko na Twoim urządzeniu.
+
+WIELE KONT
+Prowadź osobno konto osobiste, konto domowe i kartę kredytową, przelewaj środki między nimi i zachowaj pełny obraz.
+
+TWOJE DANE FINANSOWE NALEŻĄ DO CIEBIE
+• Bez serwera twórcy i bez rejestracji
+• Dane finansowe nie trafiają ani do twórcy, ani do reklamodawców
+• Synchronizacja tylko wtedy, gdy ją włączysz: szyfrowana i przez Twój własny magazyn, na przykład Google Drive, OneDrive, NAS lub folder
+• Blokada aplikacji, na przykład odciskiem palca
+• Kod źródłowy jest publicznie dostępny do wglądu na GitHubie
+
+NA TELEFON, TABLET I KOMPUTER
+Pure Budget działa na Androidzie, iOS, macOS i Windows. Dzięki synchronizacji możecie wspólnie prowadzić budżet domowy. Aplikacja jest dostępna w 14 językach, a dla zabawy także po klingońsku i w sindarinie.
+
+ZA DARMO LUB PRO
+Wersja darmowa nie ogranicza liczby wpisów. Wyświetla reklamy i wymaga połączenia z internetem. Obejmuje do 5 kategorii, 5 stałych kosztów i 2 kont.
+
+Pro to jednorazowy zakup, a nie abonament:
+• Bez reklam, działa bez internetu
+• Kategorie, stałe koszty i konta bez limitu
+• Prognoza: ile prawdopodobnie zostanie na koniec okresu
+• Własne reguły, które automatycznie przypisują kategorie
+• Skanowanie paragonów aparatem
+• Raport PDF
+• Przeglądanie i analiza do 24 okresów zamiast 6

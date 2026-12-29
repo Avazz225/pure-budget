@@ -1,0 +1,11 @@
+Pure Budget 5 is here, with a completely new design.
+
+• Quick entry with its own number pad
+• Import bank statements as CSV
+• Search and filters for all bookings
+• Carry unspent budget into the next period
+• New widgets
+• Pro: forecast and category rules
+• Many bug fixes and a rewritten sync
+
+Important: If you sync several devices, please update all of them to 5.0.0.

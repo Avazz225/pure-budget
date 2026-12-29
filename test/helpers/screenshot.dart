@@ -22,16 +22,24 @@ const desktop = Size(1280, 800);
 
 bool _fontsLoaded = false;
 
+/// A font with the characters that Roboto lacks, like the arrow of a transfer.
+/// Only set for the store images.
+final _symbols = Platform.environment["PB_SYMBOLS"];
+
 Future<void> loadFonts() async {
   if (_fontsLoaded) return;
   _fontsLoaded = true;
-  final dir = "${Platform.environment["FLUTTER_ROOT"]}/bin/cache/artifacts/material_fonts";
+  // PB_FONTS replaces Roboto for scripts it does not have
+  final dir = Platform.environment["PB_FONTS"] ?? "${Platform.environment["FLUTTER_ROOT"]}/bin/cache/artifacts/material_fonts";
   Future<ByteData> read(String name) async => ByteData.sublistView(await File("$dir/$name").readAsBytes());
   final text = FontLoader("Roboto");
   for (final weight in ["Regular", "Medium", "Bold"]) {
     text.addFont(read("Roboto-$weight.ttf"));
   }
   await text.load();
+  if (_symbols != null) {
+    await (FontLoader("Symbols")..addFont(File(_symbols!).readAsBytes().then(ByteData.sublistView))).load();
+  }
   await (FontLoader("MaterialIcons")..addFont(read("MaterialIcons-Regular.otf"))).load();
 }
 
@@ -50,6 +58,8 @@ Future<void> pumpPage(WidgetTester tester, Widget page, BudgetState state, {Size
     await loadFonts();
     await I18n.load(language);
   });
+  final base = pbTheme(brightness).copyWith(platform: platform);
+  final theme = _symbols == null ? base : base.copyWith(textTheme: base.textTheme.apply(fontFamilyFallback: ["Symbols"]));
   await tester.pumpWidget(RepaintBoundary(
     key: const ValueKey("shot"),
     child: MultiProvider(
@@ -59,7 +69,7 @@ Future<void> pumpPage(WidgetTester tester, Widget page, BudgetState state, {Size
       ],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        theme: pbTheme(brightness).copyWith(platform: platform),
+        theme: theme,
         locale: Locale(language.split("_").first),
         supportedLocales: I18n.getLocales(),
         localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],

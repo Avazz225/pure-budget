@@ -1,0 +1,11 @@
+Pure Budget 5 ist da, mit komplett neuer Oberfläche.
+
+• Schnelleingabe mit Zifferntastatur
+• Kontoauszug als CSV importieren
+• Suche und Filter für alle Buchungen
+• Budgetreste in den nächsten Zeitraum übertragen
+• Neue Widgets
+• Pro: Vorschau und Zuordnungsregeln
+• Viele Fehler behoben, Synchronisierung neu entwickelt
+
+Wichtig: Wenn du mehrere Geräte synchronisierst, aktualisiere bitte alle auf 5.0.0.

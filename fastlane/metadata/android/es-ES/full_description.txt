@@ -1,0 +1,40 @@
+Pure Budget es tu app de presupuesto y control de gastos. De un vistazo ves cuánto puedes gastar todavía este mes. Sin registro y sin acceso a tu cuenta bancaria. Tus datos financieros se guardan en tu dispositivo.
+
+ANOTA GASTOS EN SEGUNDOS
+Escribe el importe, elige una categoría y listo. ¿Te has equivocado? Deshazlo con un toque. Con los widgets anotas gastos desde la pantalla de inicio.
+
+TU PRESUPUESTO A LA VISTA
+• Presupuesto por categoría; si quieres, lo que sobra pasa al siguiente periodo
+• Estadísticas por mes, historial y categoría
+• Búsqueda y filtros para todos los movimientos
+
+PLANIFICA GASTOS FIJOS Y PLAZOS
+La app registra automáticamente el alquiler, los seguros, las suscripciones y los pagos a plazos. Así sabes qué parte de tu presupuesto ya está comprometida.
+
+IMPORTA EXTRACTOS BANCARIOS
+Descarga tus movimientos en CSV desde tu banca online e impórtalos. Pure Budget reconoce las columnas y los duplicados, y puedes deshacer cada importación por completo. El archivo solo se lee en tu dispositivo.
+
+VARIAS CUENTAS
+Lleva por separado la cuenta corriente, la cuenta de casa y la tarjeta de crédito, transfiere dinero entre ellas y no pierdas la visión de conjunto.
+
+TUS DATOS FINANCIEROS SON TUYOS
+• Sin servidor del desarrollador y sin registro
+• Tus datos financieros no llegan ni al desarrollador ni a los anunciantes
+• Sincronización solo si la activas: cifrada y con tu propio almacenamiento, por ejemplo Google Drive, OneDrive, un NAS o una carpeta
+• Bloqueo de la app, por ejemplo con huella dactilar
+• El código fuente se puede consultar públicamente en GitHub
+
+PARA MÓVIL, TABLET Y ORDENADOR
+Pure Budget está disponible para Android, iOS, macOS y Windows. Con la sincronización lleváis juntos las cuentas de casa. La app está en 14 idiomas y, por diversión, también en klingon y sindarin.
+
+GRATIS O PRO
+La versión gratuita no limita el número de movimientos. Muestra anuncios y necesita conexión a internet. Incluye hasta 5 categorías, 5 gastos fijos y 2 cuentas.
+
+Pro es un pago único, no una suscripción:
+• Sin anuncios y con uso sin internet
+• Categorías, gastos fijos y cuentas ilimitados
+• Previsión: cuánto te quedará probablemente al final del periodo
+• Reglas propias que asignan categorías automáticamente
+• Escaneo de recibos con la cámara
+• Informe en PDF
+• Consulta y analiza hasta 24 periodos en lugar de 6

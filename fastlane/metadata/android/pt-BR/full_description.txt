@@ -1,0 +1,40 @@
+O Pure Budget é o seu app de controle de gastos e orçamento pessoal. Você vê na hora quanto ainda pode gastar neste mês. Sem cadastro e sem acesso à sua conta bancária. Seus dados financeiros ficam salvos no seu aparelho.
+
+ANOTE GASTOS EM SEGUNDOS
+Digite o valor, escolha a categoria e pronto. Errou? É só desfazer. Com os widgets, você lança gastos direto da tela inicial.
+
+SEU ORÇAMENTO À VISTA
+• Orçamento por categoria, com a opção de levar a sobra para o próximo período
+• Estatísticas por mês, histórico e categoria
+• Busca e filtros para todos os lançamentos
+
+PLANEJE CONTAS FIXAS E PARCELAS
+O app lança automaticamente aluguel, seguros, assinaturas e parcelas. Assim você sabe quanto do orçamento já está comprometido.
+
+IMPORTE EXTRATOS BANCÁRIOS
+Baixe suas transações em CSV no internet banking e importe. O Pure Budget reconhece colunas e duplicados, e você pode desfazer cada importação por completo. O arquivo é lido somente no seu aparelho.
+
+VÁRIAS CONTAS
+Separe conta corrente, conta da casa e cartão de crédito, transfira dinheiro entre elas e mantenha a visão do todo.
+
+SEUS DADOS FINANCEIROS SÃO SEUS
+• Sem servidor do desenvolvedor e sem cadastro
+• Seus dados financeiros não vão para o desenvolvedor nem para anunciantes
+• Sincronização só se você ativar: criptografada e pelo seu próprio armazenamento, como Google Drive, OneDrive, um NAS ou uma pasta
+• Bloqueio do app, por exemplo com impressão digital
+• O código-fonte pode ser consultado publicamente no GitHub
+
+PARA CELULAR, TABLET E COMPUTADOR
+O Pure Budget está disponível para Android, iOS, macOS e Windows. Com a sincronização, vocês cuidam juntos do orçamento da casa. O app está em 14 idiomas e, por diversão, também em klingon e sindarin.
+
+GRÁTIS OU PRO
+A versão gratuita não limita o número de lançamentos. Ela exibe anúncios e precisa de conexão com a internet. Inclui até 5 categorias, 5 gastos fixos e 2 contas.
+
+O Pro é uma compra única, não uma assinatura:
+• Sem anúncios, funciona sem internet
+• Categorias, gastos fixos e contas ilimitados
+• Previsão: quanto deve sobrar no fim do período
+• Regras próprias que definem a categoria automaticamente
+• Leitura de recibos com a câmera
+• Relatório em PDF
+• Até 24 períodos para ver e analisar em vez de 6

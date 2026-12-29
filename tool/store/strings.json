@@ -1,0 +1,305 @@
+{
+  "de": {
+    "currency": "€",
+    "factor": 1,
+    "tagline": "Haushaltsbuch und Budgetplaner",
+    "headlines": {
+      "1_overview": "Sieh, was noch übrig ist",
+      "2_quick_add": "Ausgaben in Sekunden erfassen",
+      "3_import": "Kontoauszug als CSV importieren",
+      "4_stats": "Verstehe, wohin dein Geld geht",
+      "5_planning": "Fixkosten planen, Vorschau mit Pro",
+      "6_bookings": "Jede Buchung schnell finden",
+      "7_accounts": "Konten führen und umbuchen",
+      "8_dark": "Auch im dunklen Modus"
+    },
+    "names": {},
+    "csv": "Buchungstag;Beguenstigter/Zahlungspflichtiger;Verwendungszweck;Betrag;Waehrung\n11.12.2026;Wochenmarkt am Platz;Kartenzahlung;-12,50;EUR\n10.12.2026;Kino am Markt;Kartenzahlung;-24,00;EUR\n10.12.2026;Baumarkt;Kartenzahlung;-80,00;EUR\n09.12.2026;Buchladen;Kartenzahlung;-15,00;EUR\n08.12.2026;Tanken Stadtring;Kartenzahlung;-44,90;EUR\n07.12.2026;Bäcker am Eck;Kartenzahlung;-5,60;EUR\n05.12.2026;Schwimmbad;Kartenzahlung;-18,00;EUR\n01.12.2026;Arbeitgeber;Gehalt;2.400,00;EUR\n"
+  },
+  "en": {
+    "currency": "$",
+    "factor": 1,
+    "tagline": "Budget planner & expense tracker",
+    "headlines": {
+      "1_overview": "See what you have left",
+      "2_quick_add": "Add expenses in seconds",
+      "3_import": "Import bank statements as CSV",
+      "4_stats": "Understand where your money goes",
+      "5_planning": "Plan fixed costs, forecast with Pro",
+      "6_bookings": "Find any booking fast",
+      "7_accounts": "Manage accounts and transfers",
+      "8_dark": "Dark mode included"
+    },
+    "names": {
+      "Girokonto": "Checking", "Haushaltskonto": "Household", "Haushaltsgeld": "Household money", "Urlaubskasse": "Vacation fund",
+      "Lebensmittel": "Groceries", "Freizeit": "Leisure", "Mobilität": "Transportation", "Abos": "Subscriptions", "Wohnen": "Housing",
+      "Miete": "Rent", "Versicherungen": "Insurance", "Strom": "Electricity", "Internet": "Internet",
+      "Wocheneinkauf": "Weekly groceries", "Wochenmarkt": "Farmers market", "Bäcker": "Bakery", "Kino": "Movies", "Tanken": "Gas"
+    },
+    "csv": "Date,Payee,Description,Amount\n12/11/2026,Farmers Market,Card payment,-12.50\n12/10/2026,City Movies,Card payment,-24.00\n12/10/2026,Hardware Store,Card payment,-80.00\n12/09/2026,Book Store,Card payment,-15.00\n12/08/2026,Gas Station,Card payment,-44.90\n12/07/2026,Corner Bakery,Card payment,-5.60\n12/05/2026,Swimming Pool,Card payment,-18.00\n12/01/2026,Employer,Salary,2400.00\n"
+  },
+  "es": {
+    "currency": "€",
+    "factor": 1,
+    "tagline": "Control de gastos y presupuesto",
+    "headlines": {
+      "1_overview": "Mira cuánto te queda",
+      "2_quick_add": "Anota gastos en segundos",
+      "3_import": "Importa extractos en CSV",
+      "4_stats": "Descubre en qué se va tu dinero",
+      "5_planning": "Planifica gastos fijos, previsión con Pro",
+      "6_bookings": "Encuentra rápido cualquier movimiento",
+      "7_accounts": "Gestiona cuentas y transferencias",
+      "8_dark": "También en modo oscuro"
+    },
+    "names": {
+      "Girokonto": "Cuenta corriente", "Haushaltskonto": "Cuenta de casa", "Haushaltsgeld": "Dinero para casa", "Urlaubskasse": "Vacaciones",
+      "Lebensmittel": "Alimentación", "Freizeit": "Ocio", "Mobilität": "Transporte", "Abos": "Suscripciones", "Wohnen": "Vivienda",
+      "Miete": "Alquiler", "Versicherungen": "Seguros", "Strom": "Luz", "Internet": "Internet",
+      "Wocheneinkauf": "Compra semanal", "Wochenmarkt": "Mercado", "Bäcker": "Panadería", "Kino": "Cine", "Tanken": "Gasolinera"
+    },
+    "csv": "Fecha;Concepto;Importe\n2026-12-11;Mercado Central, pago con tarjeta;-12.50\n2026-12-10;Cine Centro, pago con tarjeta;-24.00\n2026-12-10;Ferretería, pago con tarjeta;-80.00\n2026-12-09;Librería, pago con tarjeta;-15.00\n2026-12-08;Gasolinera Ronda Norte, pago con tarjeta;-44.90\n2026-12-07;Panadería La Esquina, pago con tarjeta;-5.60\n2026-12-05;Piscina municipal, pago con tarjeta;-18.00\n2026-12-01;Empresa, nómina;2400.00\n"
+  },
+  "fr": {
+    "currency": "€",
+    "factor": 1,
+    "tagline": "Suivi des dépenses et budget",
+    "headlines": {
+      "1_overview": "Vois ce qu'il te reste",
+      "2_quick_add": "Note tes dépenses en quelques secondes",
+      "3_import": "Importe tes relevés en CSV",
+      "4_stats": "Comprends où va ton argent",
+      "5_planning": "Planifie tes charges fixes, prévision avec Pro",
+      "6_bookings": "Retrouve vite chaque opération",
+      "7_accounts": "Gère tes comptes et virements",
+      "8_dark": "Aussi en mode sombre"
+    },
+    "names": {
+      "Girokonto": "Compte courant", "Haushaltskonto": "Compte du foyer", "Haushaltsgeld": "Budget du foyer", "Urlaubskasse": "Vacances",
+      "Lebensmittel": "Alimentation", "Freizeit": "Loisirs", "Mobilität": "Transports", "Abos": "Abonnements", "Wohnen": "Logement",
+      "Miete": "Loyer", "Versicherungen": "Assurances", "Strom": "Électricité", "Internet": "Internet",
+      "Wocheneinkauf": "Courses", "Wochenmarkt": "Marché", "Bäcker": "Boulangerie", "Kino": "Cinéma", "Tanken": "Station-service"
+    },
+    "csv": "Date;Libellé;Montant\n2026-12-11;Marché de la Place, paiement par carte;-12.50\n2026-12-10;Cinéma du Centre, paiement par carte;-24.00\n2026-12-10;Magasin de bricolage, paiement par carte;-80.00\n2026-12-09;Librairie, paiement par carte;-15.00\n2026-12-08;Station-service Nord, paiement par carte;-44.90\n2026-12-07;Boulangerie du Coin, paiement par carte;-5.60\n2026-12-05;Piscine, paiement par carte;-18.00\n2026-12-01;Employeur, salaire;2400.00\n"
+  },
+  "it": {
+    "currency": "€",
+    "factor": 1,
+    "tagline": "Gestione spese e budget",
+    "headlines": {
+      "1_overview": "Vedi quanto ti resta",
+      "2_quick_add": "Registra le spese in pochi secondi",
+      "3_import": "Importa l'estratto conto in CSV",
+      "4_stats": "Scopri dove vanno i tuoi soldi",
+      "5_planning": "Pianifica le spese fisse, previsione con Pro",
+      "6_bookings": "Trova subito ogni movimento",
+      "7_accounts": "Gestisci conti e trasferimenti",
+      "8_dark": "Anche in modalità scura"
+    },
+    "names": {
+      "Girokonto": "Conto corrente", "Haushaltskonto": "Conto di casa", "Haushaltsgeld": "Soldi per la casa", "Urlaubskasse": "Vacanze",
+      "Lebensmittel": "Alimentari", "Freizeit": "Tempo libero", "Mobilität": "Trasporti", "Abos": "Abbonamenti", "Wohnen": "Casa",
+      "Miete": "Affitto", "Versicherungen": "Assicurazioni", "Strom": "Luce", "Internet": "Internet",
+      "Wocheneinkauf": "Spesa settimanale", "Wochenmarkt": "Mercato", "Bäcker": "Panetteria", "Kino": "Cinema", "Tanken": "Benzinaio"
+    },
+    "csv": "Data;Descrizione;Importo\n2026-12-11;Mercato in Piazza, pagamento con carta;-12.50\n2026-12-10;Cinema Centro, pagamento con carta;-24.00\n2026-12-10;Ferramenta, pagamento con carta;-80.00\n2026-12-09;Libreria, pagamento con carta;-15.00\n2026-12-08;Benzinaio Viale Nord, pagamento con carta;-44.90\n2026-12-07;Panetteria all'Angolo, pagamento con carta;-5.60\n2026-12-05;Piscina comunale, pagamento con carta;-18.00\n2026-12-01;Datore di lavoro, stipendio;2400.00\n"
+  },
+  "pl": {
+    "currency": "zł",
+    "factor": 4,
+    "tagline": "Budżet domowy i wydatki",
+    "headlines": {
+      "1_overview": "Zobacz, ile ci zostało",
+      "2_quick_add": "Zapisuj wydatki w kilka sekund",
+      "3_import": "Importuj wyciągi w CSV",
+      "4_stats": "Sprawdź, na co idą pieniądze",
+      "5_planning": "Planuj stałe koszty, prognoza z Pro",
+      "6_bookings": "Szybko znajdź każdy wpis",
+      "7_accounts": "Prowadź konta i przelewaj między nimi",
+      "8_dark": "Także w trybie ciemnym"
+    },
+    "names": {
+      "Girokonto": "Konto osobiste", "Haushaltskonto": "Konto domowe", "Haushaltsgeld": "Pieniądze na dom", "Urlaubskasse": "Wakacje",
+      "Lebensmittel": "Jedzenie", "Freizeit": "Rozrywka", "Mobilität": "Transport", "Abos": "Abonamenty", "Wohnen": "Mieszkanie",
+      "Miete": "Czynsz", "Versicherungen": "Ubezpieczenia", "Strom": "Prąd", "Internet": "Internet",
+      "Wocheneinkauf": "Zakupy tygodniowe", "Wochenmarkt": "Targ", "Bäcker": "Piekarnia", "Kino": "Kino", "Tanken": "Paliwo"
+    },
+    "csv": "Data;Opis;Kwota\n2026-12-11;Targ miejski, płatność kartą;-50\n2026-12-10;Kino Rynek, płatność kartą;-96\n2026-12-10;Sklep budowlany, płatność kartą;-320\n2026-12-09;Księgarnia, płatność kartą;-60\n2026-12-08;Paliwo Stacja Północ, płatność kartą;-180\n2026-12-07;Piekarnia na rogu, płatność kartą;-22\n2026-12-05;Basen, płatność kartą;-72\n2026-12-01;Pracodawca, wynagrodzenie;9600\n"
+  },
+  "pt": {
+    "currency": "€",
+    "factor": 1,
+    "tagline": "Despesas e orçamento familiar",
+    "headlines": {
+      "1_overview": "Vê quanto ainda te resta",
+      "2_quick_add": "Regista despesas em segundos",
+      "3_import": "Importa extratos em CSV",
+      "4_stats": "Percebe para onde vai o teu dinheiro",
+      "5_planning": "Planeia custos fixos, previsão com o Pro",
+      "6_bookings": "Encontra depressa qualquer movimento",
+      "7_accounts": "Gere contas e transferências",
+      "8_dark": "Também em modo escuro"
+    },
+    "names": {
+      "Girokonto": "Conta à ordem", "Haushaltskonto": "Conta da casa", "Haushaltsgeld": "Dinheiro da casa", "Urlaubskasse": "Férias",
+      "Lebensmittel": "Alimentação", "Freizeit": "Lazer", "Mobilität": "Transportes", "Abos": "Subscrições", "Wohnen": "Habitação",
+      "Miete": "Renda", "Versicherungen": "Seguros", "Strom": "Eletricidade", "Internet": "Internet",
+      "Wocheneinkauf": "Compras da semana", "Wochenmarkt": "Mercado", "Bäcker": "Padaria", "Kino": "Cinema", "Tanken": "Combustível"
+    },
+    "csv": "Data;Descrição;Valor\n2026-12-11;Mercado Municipal, pagamento com cartão;-12.50\n2026-12-10;Cinema Centro, pagamento com cartão;-24.00\n2026-12-10;Loja de bricolage, pagamento com cartão;-80.00\n2026-12-09;Livraria, pagamento com cartão;-15.00\n2026-12-08;Combustível Circular Norte, pagamento com cartão;-44.90\n2026-12-07;Padaria da Esquina, pagamento com cartão;-5.60\n2026-12-05;Piscina, pagamento com cartão;-18.00\n2026-12-01;Empregador, salário;2400.00\n"
+  },
+  "pt_br": {
+    "currency": "R$",
+    "factor": 2,
+    "tagline": "Controle de gastos e orçamento",
+    "headlines": {
+      "1_overview": "Veja quanto ainda sobra",
+      "2_quick_add": "Anote gastos em segundos",
+      "3_import": "Importe extratos em CSV",
+      "4_stats": "Entenda para onde vai seu dinheiro",
+      "5_planning": "Planeje contas fixas, previsão com o Pro",
+      "6_bookings": "Encontre rápido qualquer lançamento",
+      "7_accounts": "Gerencie contas e transferências",
+      "8_dark": "Também no modo escuro"
+    },
+    "names": {
+      "Girokonto": "Conta corrente", "Haushaltskonto": "Conta da casa", "Haushaltsgeld": "Dinheiro da casa", "Urlaubskasse": "Férias",
+      "Lebensmittel": "Alimentação", "Freizeit": "Lazer", "Mobilität": "Transporte", "Abos": "Assinaturas", "Wohnen": "Moradia",
+      "Miete": "Aluguel", "Versicherungen": "Seguros", "Strom": "Luz", "Internet": "Internet",
+      "Wocheneinkauf": "Compras da semana", "Wochenmarkt": "Feira", "Bäcker": "Padaria", "Kino": "Cinema", "Tanken": "Posto de gasolina"
+    },
+    "csv": "Data;Descrição;Valor\n2026-12-11;Feira Livre, pagamento com cartão;-25\n2026-12-10;Cinema Centro, pagamento com cartão;-48\n2026-12-10;Loja de ferragens, pagamento com cartão;-160\n2026-12-09;Livraria, pagamento com cartão;-30\n2026-12-08;Posto Avenida Norte, pagamento com cartão;-90\n2026-12-07;Padaria da Esquina, pagamento com cartão;-11\n2026-12-05;Piscina, pagamento com cartão;-36\n2026-12-01;Empregador, salário;4800\n"
+  },
+  "ru": {
+    "currency": "₽",
+    "factor": 50,
+    "tagline": "Учёт расходов и бюджет",
+    "headlines": {
+      "1_overview": "Смотри, сколько осталось",
+      "2_quick_add": "Записывай расходы за секунды",
+      "3_import": "Импортируй выписки в CSV",
+      "4_stats": "Узнай, куда уходят деньги",
+      "5_planning": "Планируй постоянные расходы, прогноз в Pro",
+      "6_bookings": "Быстро находи любую операцию",
+      "7_accounts": "Веди счета и делай переводы",
+      "8_dark": "Есть и тёмная тема"
+    },
+    "names": {
+      "Girokonto": "Основной счёт", "Haushaltskonto": "Домашний счёт", "Haushaltsgeld": "На хозяйство", "Urlaubskasse": "На отпуск",
+      "Lebensmittel": "Продукты", "Freizeit": "Досуг", "Mobilität": "Транспорт", "Abos": "Подписки", "Wohnen": "Жильё",
+      "Miete": "Аренда", "Versicherungen": "Страховка", "Strom": "Электричество", "Internet": "Интернет",
+      "Wocheneinkauf": "Покупки на неделю", "Wochenmarkt": "Рынок", "Bäcker": "Пекарня", "Kino": "Кино", "Tanken": "Заправка"
+    },
+    "csv": "Дата;Описание;Сумма\n2026-12-11;Рынок на площади, оплата картой;-625\n2026-12-10;Кино в центре, оплата картой;-1200\n2026-12-10;Строительный магазин, оплата картой;-4000\n2026-12-09;Книжный магазин, оплата картой;-750\n2026-12-08;Заправка Северная, оплата картой;-2245\n2026-12-07;Пекарня на углу, оплата картой;-280\n2026-12-05;Бассейн, оплата картой;-900\n2026-12-01;Работодатель, зарплата;120000\n"
+  },
+  "tr": {
+    "currency": "₺",
+    "factor": 25,
+    "tagline": "Harcama ve bütçe takibi",
+    "headlines": {
+      "1_overview": "Ne kadar kaldığını gör",
+      "2_quick_add": "Harcamaları saniyeler içinde gir",
+      "3_import": "Hesap özetini CSV ile içe aktar",
+      "4_stats": "Paranın nereye gittiğini gör",
+      "5_planning": "Sabit giderleri planla, tahmin Pro'da",
+      "6_bookings": "Her işlemi hızla bul",
+      "7_accounts": "Hesaplarını yönet, para aktar",
+      "8_dark": "Koyu mod da var"
+    },
+    "names": {
+      "Girokonto": "Vadesiz hesap", "Haushaltskonto": "Ev hesabı", "Haushaltsgeld": "Ev parası", "Urlaubskasse": "Tatil parası",
+      "Lebensmittel": "Gıda", "Freizeit": "Eğlence", "Mobilität": "Ulaşım", "Abos": "Abonelikler", "Wohnen": "Konut",
+      "Miete": "Kira", "Versicherungen": "Sigorta", "Strom": "Elektrik", "Internet": "İnternet",
+      "Wocheneinkauf": "Haftalık alışveriş", "Wochenmarkt": "Pazar", "Bäcker": "Fırın", "Kino": "Sinema", "Tanken": "Akaryakıt"
+    },
+    "csv": "Tarih;Açıklama;Tutar\n2026-12-11;Pazar Yeri, kart ödemesi;-313\n2026-12-10;Sinema Meydan, kart ödemesi;-600\n2026-12-10;Yapı market, kart ödemesi;-2000\n2026-12-09;Kitapçı, kart ödemesi;-375\n2026-12-08;Akaryakıt Çevre Yolu, kart ödemesi;-1123\n2026-12-07;Köşe Fırın, kart ödemesi;-140\n2026-12-05;Yüzme havuzu, kart ödemesi;-450\n2026-12-01;İşveren, maaş;60000\n"
+  },
+  "hi": {
+    "currency": "₹",
+    "factor": 25,
+    "tagline": "खर्च और बजट का हिसाब",
+    "headlines": {
+      "1_overview": "देखें कितना पैसा बचा है",
+      "2_quick_add": "सेकंडों में खर्च लिखें",
+      "3_import": "बैंक स्टेटमेंट CSV से इंपोर्ट करें",
+      "4_stats": "जानें पैसा कहाँ जाता है",
+      "5_planning": "तय खर्च की योजना, पूर्वानुमान Pro में",
+      "6_bookings": "हर लेन-देन तुरंत खोजें",
+      "7_accounts": "खाते संभालें, पैसे ट्रांसफ़र करें",
+      "8_dark": "डार्क मोड भी उपलब्ध"
+    },
+    "names": {
+      "Girokonto": "बचत खाता", "Haushaltskonto": "घर का खाता", "Haushaltsgeld": "घर खर्च", "Urlaubskasse": "छुट्टियाँ",
+      "Lebensmittel": "किराना", "Freizeit": "मनोरंजन", "Mobilität": "परिवहन", "Abos": "सब्सक्रिप्शन", "Wohnen": "आवास",
+      "Miete": "किराया", "Versicherungen": "बीमा", "Strom": "बिजली", "Internet": "इंटरनेट",
+      "Wocheneinkauf": "साप्ताहिक खरीदारी", "Wochenmarkt": "सब्ज़ी मंडी", "Bäcker": "बेकरी", "Kino": "सिनेमा", "Tanken": "पेट्रोल"
+    },
+    "csv": "Date;Description;Amount\n2026-12-11;सब्ज़ी मंडी;-313\n2026-12-10;सिनेमा;-600\n2026-12-10;हार्डवेयर की दुकान;-2000\n2026-12-09;किताबों की दुकान;-375\n2026-12-08;पेट्रोल;-1123\n2026-12-07;बेकरी;-140\n2026-12-05;स्विमिंग पूल;-450\n2026-12-01;वेतन;60000\n"
+  },
+  "ja": {
+    "currency": "¥",
+    "factor": 100,
+    "tagline": "家計簿と予算管理",
+    "headlines": {
+      "1_overview": "あといくら使えるか 一目でわかる",
+      "2_quick_add": "数秒で支出を記録",
+      "3_import": "銀行の明細を CSVで取り込み",
+      "4_stats": "お金の使い道がわかる",
+      "5_planning": "固定費を計画 見通しはPro版で",
+      "6_bookings": "どの明細もすぐ見つかる",
+      "7_accounts": "口座の管理と振替",
+      "8_dark": "ダークモードにも対応"
+    },
+    "names": {
+      "Girokonto": "普通預金", "Haushaltskonto": "家計口座", "Haushaltsgeld": "生活費", "Urlaubskasse": "旅行積立",
+      "Lebensmittel": "食費", "Freizeit": "娯楽", "Mobilität": "交通", "Abos": "サブスク", "Wohnen": "住まい",
+      "Miete": "家賃", "Versicherungen": "保険", "Strom": "電気", "Internet": "インターネット",
+      "Wocheneinkauf": "週のまとめ買い", "Wochenmarkt": "朝市", "Bäcker": "パン屋", "Kino": "映画館", "Tanken": "ガソリン"
+    },
+    "csv": "日付;摘要;金額\n2026-12-11;朝市;-1250\n2026-12-10;映画館;-2400\n2026-12-10;ホームセンター;-8000\n2026-12-09;書店;-1500\n2026-12-08;ガソリン;-4490\n2026-12-07;パン屋;-560\n2026-12-05;プール;-1800\n2026-12-01;給与;240000\n"
+  },
+  "ko": {
+    "currency": "₩",
+    "factor": 1000,
+    "tagline": "가계부와 예산 관리",
+    "headlines": {
+      "1_overview": "남은 예산을 한눈에",
+      "2_quick_add": "몇 초 만에 지출 기록",
+      "3_import": "은행 내역을 CSV로 가져오기",
+      "4_stats": "돈이 어디에 쓰이는지 확인",
+      "5_planning": "고정 지출 계획, 예측은 Pro에서",
+      "6_bookings": "어떤 내역도 빠르게 찾기",
+      "7_accounts": "계좌 관리와 이체",
+      "8_dark": "다크 모드 지원"
+    },
+    "names": {
+      "Girokonto": "입출금 통장", "Haushaltskonto": "생활비 통장", "Haushaltsgeld": "생활비", "Urlaubskasse": "휴가비",
+      "Lebensmittel": "식비", "Freizeit": "여가", "Mobilität": "교통", "Abos": "구독", "Wohnen": "주거",
+      "Miete": "월세", "Versicherungen": "보험", "Strom": "전기", "Internet": "인터넷",
+      "Wocheneinkauf": "장보기", "Wochenmarkt": "시장", "Bäcker": "빵집", "Kino": "영화관", "Tanken": "주유소"
+    },
+    "csv": "날짜;내용;금액\n2026-12-11;시장;-12500\n2026-12-10;영화관;-24000\n2026-12-10;철물점;-80000\n2026-12-09;서점;-15000\n2026-12-08;주유소;-44900\n2026-12-07;빵집;-5600\n2026-12-05;수영장;-18000\n2026-12-01;급여;2400000\n"
+  },
+  "zh": {
+    "currency": "¥",
+    "factor": 5,
+    "tagline": "记账与预算管理",
+    "headlines": {
+      "1_overview": "一眼看清还剩多少钱",
+      "2_quick_add": "几秒记一笔支出",
+      "3_import": "用 CSV 导入银行账单",
+      "4_stats": "看清钱都花在哪里",
+      "5_planning": "规划固定开支，Pro 版可预测",
+      "6_bookings": "快速找到每一笔账目",
+      "7_accounts": "管理账户和转账",
+      "8_dark": "支持深色模式"
+    },
+    "names": {
+      "Girokonto": "储蓄账户", "Haushaltskonto": "家庭账户", "Haushaltsgeld": "家用", "Urlaubskasse": "旅行基金",
+      "Lebensmittel": "食品", "Freizeit": "娱乐", "Mobilität": "交通", "Abos": "订阅", "Wohnen": "住房",
+      "Miete": "房租", "Versicherungen": "保险", "Strom": "电费", "Internet": "网费",
+      "Wocheneinkauf": "每周采购", "Wochenmarkt": "菜市场", "Bäcker": "面包店", "Kino": "电影院", "Tanken": "加油"
+    },
+    "csv": "日期;摘要;金额\n2026-12-11;菜市场;-63\n2026-12-10;电影院;-120\n2026-12-10;五金店;-400\n2026-12-09;书店;-75\n2026-12-08;加油;-225\n2026-12-07;面包店;-28\n2026-12-05;游泳池;-90\n2026-12-01;工资;12000\n"
+  }
+}
