@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:jne_household_app/design/theme.dart';
 import 'package:jne_household_app/i18n/i18n.dart';
@@ -44,7 +45,9 @@ class GoMobileBanner extends StatelessWidget {
                   Wrap(
                     children: [
                       _store('assets/icons/Download_on_the_App_Store_Badge_US-UK_RGB_blk_092917.png', "ios", appStoreLink),
-                      _store('assets/icons/GetItOnGooglePlay_Badge_Web_color_English.png', "android", playStoreLink),
+                      // App Review rejects Mac apps that point to other platforms (guideline 2.3.10)
+                      if (defaultTargetPlatform != TargetPlatform.macOS)
+                        _store('assets/icons/GetItOnGooglePlay_Badge_Web_color_English.png', "android", playStoreLink),
                     ],
                   ),
                 ],

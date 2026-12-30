@@ -148,6 +148,19 @@ class HouseholdBudgetApp extends StatefulWidget {
 
 class _HouseholdBudgetAppState extends State<HouseholdBudgetApp> with WidgetsBindingObserver {
   bool _authenticating = false;
+  /// The lock waits for the app to become active.
+  bool _authenticateOnResume = false;
+  /// Set once the user got past the lock; the app shell stays built from then on.
+  bool _unlockedOnce = false;
+  /// Locked again after the app was in the background, shown above every route.
+  bool _relocked = false;
+  DateTime? _backgroundSince;
+  /// Short trips, like picking a file or signing in in the browser, keep the app open.
+  static const _relockAfter = Duration(seconds: 30);
+
+  bool get _lockEnabled =>
+      (Platform.isAndroid || Platform.isIOS) &&
+      Provider.of<BudgetState>(context, listen: false).settings.lockApp;
 
   @override
   void initState() {
@@ -155,8 +168,14 @@ class _HouseholdBudgetAppState extends State<HouseholdBudgetApp> with WidgetsBin
     if (Platform.isAndroid || Platform.isIOS) {
       _initUserStatus();
     }
-    _authenticate(widget.lockApp);
     WidgetsBinding.instance.addObserver(this);
+    if (widget.lockApp) {
+      // Asking before the first frame or while iOS still starts the app left
+      // the screen white until the next touch.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _authenticateWhenActive());
+    } else {
+      _authenticate(false);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncAndRunJobs());
   }
 
@@ -206,9 +225,31 @@ class _HouseholdBudgetAppState extends State<HouseholdBudgetApp> with WidgetsBin
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) async {
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+      if (_unlockedOnce && !_authenticating && _lockEnabled) _backgroundSince ??= DateTime.now();
+    } else if (state == AppLifecycleState.resumed) {
+      final since = _backgroundSince;
+      _backgroundSince = null;
+      if (since != null && _lockEnabled && DateTime.now().difference(since) >= _relockAfter) {
+        appUnlocked.value = false;
+        setState(() => _relocked = true);
+        _authenticate(true);
+      }
+      if (_authenticateOnResume) {
+        _authenticateOnResume = false;
+        _authenticate(true);
+      }
       // App kommt aus dem Hintergrund in den Vordergrund
       _syncAndRunJobs();
+    }
+  }
+
+  void _authenticateWhenActive() {
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) {
+      _authenticate(true);
+    } else {
+      _authenticateOnResume = true;
     }
   }
 
@@ -218,6 +259,10 @@ class _HouseholdBudgetAppState extends State<HouseholdBudgetApp> with WidgetsBin
     final unlocked = !authRequired || await confirmIdentity();
     _authenticating = false;
     appUnlocked.value = unlocked;
+    if (unlocked) {
+      _unlockedOnce = true;
+      _relocked = false;
+    }
     if (mounted) setState(() {});
   }
 
@@ -240,27 +285,35 @@ class _HouseholdBudgetAppState extends State<HouseholdBudgetApp> with WidgetsBin
       ],
       locale: I18n.locale,
       supportedLocales: [I18n.locale],
+      builder: (context, child) => _relocked
+          ? Stack(children: [
+              child!,
+              Positioned.fill(child: ColoredBox(color: Theme.of(context).scaffoldBackgroundColor, child: _lockDialog())),
+            ])
+          : child!,
       home: budgetState.isSetupComplete ?
         (defaultTargetPlatform == TargetPlatform.windows || defaultTargetPlatform == TargetPlatform.linux || defaultTargetPlatform == TargetPlatform.macOS) ?
         AppWithOptionalBackground(background: (designState.appBackgroundSolid) ? null : AppBackground(imagePath: designState.customBackgroundPath, gradientOption: designState.appBackground, blur: designState.customBackgroundBlur, blurIntensity: designState.blurIntensity, customGradient: designState.customGradient,), child: const AppShell())
         :
-        appUnlocked.value ?
+        (appUnlocked.value || _unlockedOnce) ?
         AppWithOptionalBackground(background: (designState.appBackgroundSolid) ? null : AppBackground(imagePath: designState.customBackgroundPath, gradientOption: designState.appBackground, blur: designState.customBackgroundBlur, blurIntensity: designState.blurIntensity, customGradient: designState.customGradient,), child: const AppShell())
         :
-        AdaptiveAlertDialog(
-          title: Text(I18n.translate("authRequired")),
-          content: Text(I18n.translate("authTextApp", placeholders: {"appName": I18n.translate("appTitle")})),
-          actions: [
-            TextButton(
-              onPressed: () => _authenticate(true),
-              child: Text(I18n.translate("unlock")),
-            ),
-          ],
-        )
+        _lockDialog()
         :
         const AppSetupScreen(),
     );
   }
+
+  Widget _lockDialog() => AdaptiveAlertDialog(
+    title: Text(I18n.translate("authRequired")),
+    content: Text(I18n.translate("authTextApp", placeholders: {"appName": I18n.translate("appTitle")})),
+    actions: [
+      TextButton(
+        onPressed: () => _authenticate(true),
+        child: Text(I18n.translate("unlock")),
+      ),
+    ],
+  );
 }
 
 class AppWithOptionalBackground extends StatelessWidget {
