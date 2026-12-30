@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 5.0.0+47
+version: 5.0.0+48
 
 environment:
   sdk: '>=3.9.2 <4.0.0'
@@ -109,3 +109,9 @@ flutter:
     - family: RobotoMono
       fonts:
         - asset: lib/assets/fonts/RobotoMono-Bold.ttf
+
+# Android-only copy of play_age_signals: the published package links
+# FamilyControls on iOS, which App Review rejects without that entitlement.
+dependency_overrides:
+  play_age_signals:
+    path: third_party/play_age_signals
