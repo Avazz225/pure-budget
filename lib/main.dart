@@ -165,7 +165,7 @@ class _HouseholdBudgetAppState extends State<HouseholdBudgetApp> with WidgetsBin
   @override
   void initState() {
     super.initState();
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (Platform.isAndroid) {
       _initUserStatus();
     }
     WidgetsBinding.instance.addObserver(this);

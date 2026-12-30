@@ -912,10 +912,9 @@ packages:
   play_age_signals:
     dependency: "direct main"
     description:
-      name: play_age_signals
-      sha256: f21525cb200c5b23b76ba99f8987e26fff7b189c7395aff3c0575bf7ed104319
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/play_age_signals"
+      relative: true
+    source: path
     version: "0.0.1"
   plugin_platform_interface:
     dependency: transitive
