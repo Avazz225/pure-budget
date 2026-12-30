@@ -27,7 +27,15 @@ const _devices = {
   "seven": (Size(600, 957), TargetPlatform.android),
   "ten": (Size(1331, 620), TargetPlatform.android),
   "windows": (Size(1331, 620), TargetPlatform.windows),
+  // App Store: iPhone 6.9", iPad 13", Mac 16:10
+  "iphone": (Size(440, 865), TargetPlatform.iOS),
+  "ipad": (Size(1032, 1220), TargetPlatform.iOS),
+  "mac": (Size(1340, 697), TargetPlatform.macOS),
 };
+
+/// Devices that take the heights of another one. The iPad keeps its full
+/// height, a lower image would be narrower than the side bar layout.
+const _sameHeights = {"iphone": "phone", "ipad": "full"};
 
 /// Statistics that end below the chart, before the amounts of the categories.
 const _chartOnly = 804.0;
@@ -35,13 +43,14 @@ const _chartOnly = 804.0;
 /// Heights of single motifs, so that lists end with a whole row and the button
 /// does not cut an amount. The width follows from the shape above.
 const _heights = {
+  "full": <String, double>{},
   "phone": {"stats": _chartOnly, "bookings": 983.0, "accounts": 776.0},
   "seven": {"overview": 1000.0, "import": 1000.0, "stats": 1040.0, "planning": 967.0, "bookings": 983.0, "accounts": 781.0},
   "wide": {"stats": 730.0, "planning": 680.0, "bookings": 661.0, "accounts": 642.0},
 };
 
 /// Rows of the statement that fit on the page.
-const _importRows = {"phone": 5, "seven": 7, "ten": 3, "windows": 3};
+const _importRows = {"phone": 5, "seven": 7, "ten": 3, "windows": 3, "iphone": 5, "ipad": 7, "mac": 3};
 
 /// Spending of a month: day, name in the sample data, amount.
 const _month = [
@@ -159,7 +168,7 @@ void main() {
   Future<void> save(WidgetTester tester, String device, String motif) async {
     // The test runs on a computer, tablets do not show the keyboard shortcut.
     final shortcut = find.text(shortcutLabel(tester.element(find.byType(Scaffold).first), ","));
-    if (device == "ten" && shortcut.evaluate().isNotEmpty) {
+    if ((device == "ten" || device == "ipad") && shortcut.evaluate().isNotEmpty) {
       tester.renderObject<RenderParagraph>(find.descendant(of: shortcut, matching: find.byType(RichText))).text = const TextSpan();
     }
     // Tests draw styles without a family as blocks, a device takes its own font.
@@ -192,12 +201,14 @@ void main() {
     testWidgets("$language $device", (tester) async {
       debugDisableShadows = false;
       final wide = size.width >= 1100;
+      // side bar layout, as isWide in lib/design/theme.dart
+      final sideBar = size.width >= 840;
       Size sizeOf(String? motif) {
-        double height = _heights[wide ? "wide" : device]![motif] ?? size.height;
+        double height = _heights[wide ? "wide" : _sameHeights[device] ?? device]![motif] ?? size.height;
         // amounts in won are wider than the button that covers one of them
         if (language == "ko" && device == "seven" && motif == "stats") height = _chartOnly;
         // the Turkish line below a bar is so long that the button covers its end
-        if (language == "tr" && device == "phone" && motif == "overview") height = 975.0;
+        if (language == "tr" && (device == "phone" || device == "iphone") && motif == "overview") height = 975.0;
         return Size((size.width * height / size.height).roundToDouble(), height);
       }
 
@@ -261,13 +272,13 @@ void main() {
       await _tap(tester, find.text(I18n.translate("fixedCost")).first);
       final forecast = find.text(I18n.translate("planForecast"));
       final title = find.text(I18n.translate("fixedCost")).first;
-      if (!wide) {
+      if (!sideBar) {
         await tester.scrollUntilVisible(forecast, 80, scrollable: find.byType(Scrollable).first);
         await _settle(tester);
       }
       expect(forecast, findsWidgets);
       await _tap(tester, find.text(I18n.translate("planDays", placeholders: {"count": "30"})));
-      wide
+      sideBar
         ? await _scrollTo(tester, title)
         : await _scrollTo(tester, forecast, (position) => position.maxScrollExtent);
       await save(tester, device, "5_planning");

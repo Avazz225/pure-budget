@@ -11,8 +11,14 @@ forecast is marked as Pro. Needs Python 3 with Pillow and
 fontconfig (`fc-match`, for the arrow that Roboto lacks); fonttools, Noto Sans CJK
 and Noto Sans Devanagari for hi, ja, ko and zh.
 
-Google Play images go to `fastlane/metadata/android/<locale>/images` and Windows
-images to `build/store/windows`. Both are generated and not committed.
+Google Play images go to `fastlane/metadata/android/<locale>/images`, Windows
+images to `build/store/windows` and App Store images (iPhone 1320×2868, iPad
+2064×2752, Mac 2880×1800) to `build/store/apple/<device>/<App Store locale>`.
+All are generated and not committed.
+
+On macOS, `/bin/bash` drops `DYLD_*` variables, so a Homebrew Raqm is not found
+for Hindi there: run `compose.py hi …` directly with
+`DYLD_FALLBACK_LIBRARY_PATH=/opt/homebrew/lib`.
 
 ## Texts
 

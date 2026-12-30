@@ -43,7 +43,9 @@ def build(language: str, weight: str, target: Path) -> TTFont:
     if language in CJK:
         family = f"Noto Sans CJK {CJK[language]}"
         for font in TTCollection(find(f"{family}:style={weight}")).fonts:
-            if font["name"].getDebugName(1).startswith(family) and "Mono" not in font["name"].getDebugName(1):
+            # one collection can hold every weight, the first one is not always the right one
+            if font["name"].getDebugName(1).startswith(family) and "Mono" not in font["name"].getDebugName(1) \
+                    and font["OS/2"].usWeightClass == {"Regular": 400, "Medium": 500, "Bold": 700}[weight]:
                 font.save(target)
                 return TTFont(target)
         sys.exit(f"{family} {weight} not found")

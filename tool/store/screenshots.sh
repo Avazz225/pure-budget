@@ -37,6 +37,6 @@ for language in "${languages[@]}"; do
       ;;
   esac
   PB_SHOTS="$raw" PB_LANG="$language" "$flutter" test tool/store/capture_test.dart
-  python3 tool/store/compose.py "$language" "$raw" "$fonts" "$PWD/build/store/windows"
+  python3 tool/store/compose.py "$language" "$raw" "$fonts" "$PWD/build/store/windows" "$PWD/build/store/apple"
 done
-echo "Google Play: fastlane/metadata/android/*/images, Windows: build/store/windows"
+echo "Google Play: fastlane/metadata/android/*/images, Windows: build/store/windows, App Store: build/store/apple"

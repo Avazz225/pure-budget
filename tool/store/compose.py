@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Puts the raw captures into a frame with a headline, in the store formats.
 
-  compose.py LANGUAGE CAPTURES FONTS WINDOWS_TARGET
+  compose.py LANGUAGE CAPTURES FONTS WINDOWS_TARGET [APPLE_TARGET]
 
-Google Play images go to fastlane/metadata/android/<locale>/images. Colors come
+Google Play images go to fastlane/metadata/android/<locale>/images, App Store
+images to APPLE_TARGET/<iphone|ipad|mac>/<App Store locale>. Colors come
 from lib/design/theme.dart. Fails when a headline does not fit or an image is
 missing. Needs Pillow with Raqm for Hindi.
 """
@@ -21,7 +22,14 @@ FORMATS = {
     "seven": ((1440, 2560), "sevenInchScreenshots"),
     "ten": ((2560, 1440), "tenInchScreenshots"),
     "windows": ((1920, 1080), None),
+    # App Store: iPhone 6.9", iPad 13", Mac
+    "iphone": ((1320, 2868), None),
+    "ipad": ((2064, 2752), None),
+    "mac": ((2880, 1800), None),
 }
+APPLE = {"iphone", "ipad", "mac"}
+# Google Play locale -> App Store Connect locale
+APPLE_LOCALES = {"hi-IN": "hi", "it-IT": "it", "ja-JP": "ja", "ko-KR": "ko", "pl-PL": "pl", "ru-RU": "ru", "tr-TR": "tr", "zh-CN": "zh-Hans"}
 HEADLINE_SHARE = .17  # Google wants at most 20 % text
 
 
@@ -102,6 +110,7 @@ def feature(tagline, fonts, theme) -> Image.Image:
 
 def main() -> None:
     language, captures, fonts, windows = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3]), Path(sys.argv[4])
+    apple = Path(sys.argv[5]) if len(sys.argv) > 5 else ROOT / "build/store/apple"
     if language == "hi" and not features.check("raqm"):
         sys.exit("Pillow has no Raqm, Hindi would be drawn wrong")
     strings = json.loads((ROOT / "tool/store/strings.json").read_text(encoding="utf-8"))[language]
@@ -109,7 +118,10 @@ def main() -> None:
     images = ROOT / "fastlane/metadata/android" / locale / "images"
     light, dark = colors("light"), colors("dark")
     for device, (size, folder) in FORMATS.items():
-        target = images / folder if folder else windows / locale
+        if device in APPLE:
+            target = apple / device / APPLE_LOCALES.get(locale, locale)
+        else:
+            target = images / folder if folder else windows / locale
         target.mkdir(parents=True, exist_ok=True)
         for old in target.glob("*.png"):
             old.unlink()
