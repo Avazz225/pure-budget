@@ -46,7 +46,7 @@ class _ReceiptPageState extends State<ReceiptPage> {
     try {
       final cameras = await availableCameras();
       if (!mounted) return;
-      _cameraController = CameraController(cameras[0], ResolutionPreset.max);
+      _cameraController = CameraController(cameras[0], ResolutionPreset.max, enableAudio: false);
       _initializeControllerFuture = _cameraController!.initialize();
       await _initializeControllerFuture;
       if (!mounted) return;

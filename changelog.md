@@ -28,6 +28,9 @@
 #### Changed
 - Installment plans end after the last rate; first and last amounts are booked as entered
 - The app lock no longer opens when the prompt is cancelled; widget links wait until the app is unlocked
+- The app lock asks again after the app was in the background for 30 seconds (Android, iOS)
+- iOS: the app lock no longer leaves a white screen when the app is started from the home screen
+- iOS: receipt scanning no longer asks for the microphone
 - Deletions now win in the sync: rows deleted on one device no longer come back
 - **Months in which the app was not opened are caught up** — periods, fixed costs, settlements and balances, up to five years back
 - Money flows between accounts are part of the receiver's balance that is carried over
